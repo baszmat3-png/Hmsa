@@ -1,15 +1,290 @@
+'use strict';
+/* خادم همسة: واجهة التطبيق + لوحة التحكم + واجهة برمجية (بدون مكتبات خارجية) */
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon','.json':'application/json'};
+const crypto = require('crypto');
+
+const PORT = process.env.PORT || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+const MAX_CHANGES = 3;                         // الحد الأقصى لتغيير الرقم واسم المستخدم لكل حساب
+const DEMO_OTP = process.env.DEMO_OTP !== '0'; // يُرجع الرمز في الاستجابة عندما لا توجد قناة إرسال فعلية
+const ADMIN_HASH = (process.env.ADMIN_CODE_HASH || '').toLowerCase();
+
+/* ---------- التخزين ---------- */
+let db = { users: [], changes: [], audit: [], waLog: [], wa: { enabled: false, provider: 'wpsender', url: '', key: '', sender: '', otp: true } };
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); db = Object.assign(db, JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))); } catch (e) { /* أول تشغيل */ }
+let saveT = null;
+function flush() { try { const t = DB_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(db)); fs.renameSync(t, DB_FILE); } catch (e) { console.error('save failed', e.message); } }
+function save() { clearTimeout(saveT); saveT = setTimeout(flush, 200); }
+process.on('SIGTERM', () => { flush(); process.exit(0); });
+
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+const rid = () => crypto.randomBytes(8).toString('hex');
+const now = () => new Date().toISOString();
+const safeEq = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+
+/* ---------- معلومات العميل ---------- */
+function clientInfo(req) {
+  const ip = String(req.headers['x-real-ip'] || (req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim().replace(/^::ffff:/, '');
+  const ua = String(req.headers['user-agent'] || '').slice(0, 300);
+  const hint = k => String(req.headers[k] || '').replace(/^"|"$/g, '');
+  let name = '', os = '', browser = '';
+  const model = hint('sec-ch-ua-model'), plat = hint('sec-ch-ua-platform'), pv = hint('sec-ch-ua-platform-version');
+  let m;
+  if ((m = ua.match(/Android ([\d.]+); ([^)]+?)(?: Build|\))/))) { os = 'Android ' + (pv ? pv.split('.')[0] : m[1].split('.')[0]); name = model || (m[2] !== 'K' ? m[2] : 'Android'); }
+  else if (/iPhone/.test(ua)) { name = 'iPhone'; os = 'iOS ' + ((ua.match(/OS (\d+)_/) || [])[1] || ''); }
+  else if (/iPad/.test(ua)) { name = 'iPad'; os = 'iPadOS'; }
+  else if (/Windows/.test(ua)) { name = 'كمبيوتر Windows'; os = 'Windows'; }
+  else if (/Macintosh/.test(ua)) { name = 'Mac'; os = 'macOS'; }
+  else if (/Linux/.test(ua)) { name = 'Linux'; os = 'Linux'; }
+  else { name = plat || 'جهاز غير معروف'; os = plat || ''; }
+  if ((m = ua.match(/(Edg|OPR|Firefox|SamsungBrowser)\/([\d]+)/))) browser = { Edg: 'Edge', OPR: 'Opera', Firefox: 'Firefox', SamsungBrowser: 'Samsung Internet' }[m[1]] + ' ' + m[2];
+  else if ((m = ua.match(/Chrome\/(\d+)/))) browser = 'Chrome ' + m[1];
+  else if ((m = ua.match(/Version\/(\d+).*Safari/))) browser = 'Safari ' + m[1];
+  return { ip, ua, device: name.trim(), os: os.trim(), browser };
+}
+const devLabel = c => [c.device, c.os].filter(Boolean).join(' · ');
+
+/* ---------- حدود المعدّل ---------- */
+const hits = new Map();
+function limit(key, max, ms) {
+  const t = Date.now(), a = (hits.get(key) || []).filter(x => t - x < ms);
+  if (a.length >= max) { hits.set(key, a); return false; }
+  a.push(t); hits.set(key, a); return true;
+}
+setInterval(() => { const t = Date.now(); for (const [k, a] of hits) if (!a.some(x => t - x < 3600e3)) hits.delete(k); for (const [k, o] of otps) if (o.exp < t - 600e3) otps.delete(k); for (const [k, e] of adminSess) if (e < t) adminSess.delete(k); }, 600e3).unref();
+
+/* ---------- رموز التحقق ---------- */
+const otps = new Map();
+const validPhone = p => /^7\d{9}$/.test(p);
+async function deliverOtp(phone, code) {
+  const w = db.wa;
+  if (!(w.enabled && w.otp && w.url && w.key)) return false;
+  try { await sendWA('964' + phone, `رمز التحقق الخاص بك في همسة: ${code}\nصالح لمدة دقيقتين. لا تشاركه مع أحد.`); return true; }
+  catch (e) { console.error('wa otp failed:', e.message); return false; }
+}
+async function sendWA(to, message) {
+  const w = db.wa;
+  if (!w.url || !w.key) throw new Error('لم يتم إعداد بوابة واتساب');
+  let r;
+  if (w.provider === 'ultramsg') {
+    const body = new URLSearchParams({ token: w.key, to: '+' + to, body: message });
+    r = await fetch(w.url.replace(/\/$/, '') + '/messages/chat', { method: 'POST', body, signal: AbortSignal.timeout(15000) });
+  } else {
+    r = await fetch(w.url.replace(/\/$/, '') + '/api/send', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': w.key }, body: JSON.stringify({ to, message }), signal: AbortSignal.timeout(15000) });
+  }
+  const j = await r.json().catch(() => ({}));
+  const ok = r.ok && j.success !== false && !j.error;
+  db.waLog.unshift({ id: rid(), to: maskPhone(to.replace(/^964/, '')), at: now(), ok, note: ok ? '' : String(j.error || r.status).slice(0, 120) });
+  db.waLog.length = Math.min(db.waLog.length, 100); save();
+  if (!ok) throw new Error(String(j.error || 'HTTP ' + r.status));
+}
+async function otpSend(phone, key, ip) {
+  if (!limit('o:' + key, 1, 55e3)) throw httpErr(429, 'انتظر دقيقة قبل طلب رمز جديد');
+  if (!limit('oi:' + ip, 12, 600e3)) throw httpErr(429, 'طلبات كثيرة، حاول لاحقاً');
+  const code = String(crypto.randomInt(100000, 1000000));
+  otps.set(key, { code, exp: Date.now() + 120e3, tries: 0, lock: 0 });
+  const sent = await deliverOtp(phone, code);
+  const out = { resendIn: 60, expiresIn: 120, channel: sent ? 'whatsapp' : 'demo' };
+  if (!sent) { if (DEMO_OTP) out.demoCode = code; else throw httpErr(503, 'خدمة إرسال الرموز غير مفعّلة بعد'); }
+  return out;
+}
+function otpCheck(key, code) {
+  const o = otps.get(key);
+  if (!o || o.exp < Date.now()) throw httpErr(400, 'انتهت صلاحية الرمز، أعد الإرسال');
+  if (o.lock > Date.now()) throw httpErr(429, 'محاولات كثيرة، انتظر قليلاً');
+  if (!safeEq(String(code), o.code)) { o.tries++; if (o.tries >= 5) { o.lock = Date.now() + 30e3; o.tries = 0; throw httpErr(429, 'محاولات كثيرة، انتظر 30 ثانية'); } throw httpErr(400, 'رمز غير صحيح، المتبقي ' + (5 - o.tries) + ' محاولات'); }
+  otps.delete(key);
+}
+
+/* ---------- المستخدمون ---------- */
+const httpErr = (s, m) => Object.assign(new Error(m), { status: s });
+const byPhone = p => db.users.find(u => u.phone === p);
+const pubUser = u => ({ id: u.id, phone: u.phone, name: u.name || '', username: u.username || '', bio: u.bio || '', photo: u.photo || '', profileDone: !!u.profileDone, left: { username: MAX_CHANGES - (u.cnt.username || 0), phone: MAX_CHANGES - (u.cnt.phone || 0) } });
+function touch(u, c) {
+  const t = now(), dv = u.devices.find(d => d.label === devLabel(c) && d.browser === c.browser);
+  if (dv) dv.last = t; else u.devices.unshift({ label: devLabel(c), name: c.device, os: c.os, browser: c.browser, ua: c.ua, first: t, last: t });
+  u.devices.length = Math.min(u.devices.length, 10);
+  if (c.ip) { const ipx = u.ips.find(x => x.ip === c.ip); if (ipx) ipx.at = t; else u.ips.unshift({ ip: c.ip, at: t }); u.ips.sort((a, b) => b.at.localeCompare(a.at)); u.ips.length = Math.min(u.ips.length, 20); }
+  u.lastSeen = t;
+}
+function logChange(u, field, oldV, newV, c) { db.changes.unshift({ id: rid(), uid: u.id, field, old: oldV, new: newV, at: now(), ip: c.ip, device: devLabel(c) }); if (db.changes.length > 5000) db.changes.length = 5000; }
+function authUser(req) {
+  const h = String(req.headers.authorization || '');
+  if (!h.startsWith('Bearer ')) throw httpErr(401, 'غير مصرح');
+  const th = sha(h.slice(7)), u = db.users.find(x => x.tokens.includes(th));
+  if (!u) throw httpErr(401, 'انتهت الجلسة، سجّل الدخول من جديد');
+  if (u.status === 'banned') throw httpErr(403, 'هذا الحساب موقوف');
+  return u;
+}
+const cleanName = v => String(v || '').replace(/\s+/g, ' ').trim();
+const validUser = v => /^[a-z][a-z0-9_]{4,31}$/.test(v);
+const validPhoto = v => typeof v === 'string' && v.length <= 140000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+
+/* ---------- الإخفاء الجزئي ---------- */
+function maskPhone(p) { p = String(p).replace(/\D/g, '').replace(/^964/, '').replace(/^0/, ''); return p.length === 10 ? `+964 ${p.slice(0, 3)} ••• ••${p.slice(8)}` : '••••'; }
+function maskIp(ip) { if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) { const a = ip.split('.'); return `${a[0]}.${a[1]}.•••.••`; } const g = String(ip).split(':'); return g.slice(0, 2).join(':') + ':••••:••••'; }
+
+/* ---------- لوحة التحكم ---------- */
+const adminSess = new Map();
+const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function adminAuth(req) {
+  const t = String(req.headers['x-admin-token'] || ''), e = adminSess.get(sha(t));
+  if (!t || !e || e < Date.now()) throw httpErr(401, 'انتهت جلسة اللوحة');
+}
+function audit(action, target, meta) { db.audit.unshift({ id: rid(), by: 'المشرف', action, target, at: now(), meta: meta || null }); if (db.audit.length > 2000) db.audit.length = 2000; save(); }
+const adminUser = u => ({ id: u.id, name: u.name || '(لم يكمل الملف)', username: u.username || '', status: u.status || 'active', createdAt: u.createdAt, lastSeen: u.lastSeen, phone: maskPhone(u.phone), ips: u.ips.map(x => ({ ip: maskIp(x.ip), at: x.at })), devices: u.devices.map(d => ({ label: d.label, name: d.name, os: d.os, browser: d.browser, first: d.first, last: d.last })), cnt: { username: u.cnt.username || 0, phone: u.cnt.phone || 0 }, max: MAX_CHANGES, bio: u.bio || '', hasPhoto: !!u.photo });
+const maskVal = (f, v) => f === 'phone' ? maskPhone(v) : f === 'photo' ? '[صورة]' : v;
+
+async function handleApi(req, res, url, body) {
+  const m = req.method, p = url.pathname, c = clientInfo(req);
+  const send = (o, s = 200) => json(res, s, o);
+
+  /* ===== تسجيل الدخول برمز OTP ===== */
+  if (m === 'POST' && p === '/api/otp/send') {
+    const phone = String(body.phone || '').replace(/\D/g, '').replace(/^0/, '');
+    if (!validPhone(phone)) throw httpErr(400, 'رقم هاتف غير صالح');
+    const u = byPhone(phone); if (u && u.status === 'banned') throw httpErr(403, 'هذا الحساب موقوف');
+    return send(await otpSend(phone, 'login:' + phone, c.ip));
+  }
+  if (m === 'POST' && p === '/api/otp/verify') {
+    const phone = String(body.phone || '').replace(/\D/g, '').replace(/^0/, '');
+    if (!validPhone(phone)) throw httpErr(400, 'رقم هاتف غير صالح');
+    otpCheck('login:' + phone, body.code);
+    let u = byPhone(phone), isNew = false;
+    if (u && u.status === 'banned') throw httpErr(403, 'هذا الحساب موقوف');
+    if (!u) { isNew = true; u = { id: rid(), phone, name: '', username: '', bio: '', photo: '', status: 'active', createdAt: now(), profileDone: false, cnt: { username: 0, phone: 0 }, devices: [], ips: [], tokens: [] }; db.users.push(u); }
+    const token = crypto.randomBytes(32).toString('hex');
+    u.tokens.unshift(sha(token)); u.tokens.length = Math.min(u.tokens.length, 5);
+    touch(u, c); save();
+    return send({ token, isNew, user: pubUser(u) });
+  }
+  if (m === 'POST' && p === '/api/logout') { const u = authUser(req), th = sha(String(req.headers.authorization).slice(7)); u.tokens = u.tokens.filter(x => x !== th); save(); return send({ ok: true }); }
+
+  /* ===== الحساب: لا يعدّله إلا صاحبه بجلسته ===== */
+  if (p === '/api/me' && m === 'GET') { const u = authUser(req); touch(u, c); save(); return send({ user: pubUser(u) }); }
+  if (p === '/api/me' && m === 'PATCH') {
+    const u = authUser(req); touch(u, c);
+    if (body.name !== undefined) { const n = cleanName(body.name); if (n.length < 2 || n.length > 40) throw httpErr(400, 'الاسم من 2 إلى 40 حرفاً'); if (n !== u.name) { if (u.profileDone || u.name) logChange(u, 'name', u.name, n, c); u.name = n; } }
+    if (body.bio !== undefined) { const b = cleanName(body.bio).slice(0, 70); if (b !== u.bio) { if (u.profileDone) logChange(u, 'bio', u.bio, b, c); u.bio = b; } }
+    if (body.photo !== undefined) { if (!validPhoto(body.photo)) throw httpErr(400, 'الصورة غير صالحة أو كبيرة جداً'); if (u.profileDone) logChange(u, 'photo', u.photo ? '[صورة]' : '', '[صورة]', c); u.photo = body.photo; }
+    if (body.setup && !u.profileDone) {            // الإعداد الأول: اسم المستخدم الأول لا يُحتسب كتغيير
+      const un = String(body.username || '').toLowerCase();
+      if (!validUser(un)) throw httpErr(400, 'اسم المستخدم: 5 أحرف على الأقل، إنجليزي أو أرقام أو _ ويبدأ بحرف');
+      if (db.users.some(x => x !== u && x.username === un)) throw httpErr(409, 'اسم المستخدم مستخدم من قبل');
+      if (!u.name) throw httpErr(400, 'أدخل اسمك');
+      u.username = un; u.profileDone = true; logChange(u, 'created', '', '@' + un, c);
+    }
+    save(); return send({ user: pubUser(u) });
+  }
+  if (p === '/api/me/username' && m === 'PATCH') {
+    const u = authUser(req), un = String(body.username || '').toLowerCase();
+    if (!u.profileDone) throw httpErr(400, 'أكمل ملفك الشخصي أولاً');
+    if (!validUser(un)) throw httpErr(400, 'اسم المستخدم: 5 أحرف على الأقل، إنجليزي أو أرقام أو _ ويبدأ بحرف');
+    if (un === u.username) throw httpErr(400, 'هذا هو اسمك الحالي');
+    if ((u.cnt.username || 0) >= MAX_CHANGES) throw httpErr(403, 'استنفدت تغييرات اسم المستخدم (3 من 3)');
+    if (db.users.some(x => x !== u && x.username === un)) throw httpErr(409, 'اسم المستخدم مستخدم من قبل');
+    logChange(u, 'username', '@' + u.username, '@' + un, c); u.username = un; u.cnt.username = (u.cnt.username || 0) + 1; touch(u, c); save();
+    return send({ user: pubUser(u) });
+  }
+  if (p === '/api/me/phone/send' && m === 'POST') {
+    const u = authUser(req), ph = String(body.phone || '').replace(/\D/g, '').replace(/^0/, '');
+    if (!validPhone(ph)) throw httpErr(400, 'رقم هاتف غير صالح');
+    if ((u.cnt.phone || 0) >= MAX_CHANGES) throw httpErr(403, 'استنفدت تغييرات رقم الهاتف (3 من 3)');
+    if (ph === u.phone) throw httpErr(400, 'هذا هو رقمك الحالي');
+    if (byPhone(ph)) throw httpErr(409, 'هذا الرقم مسجّل في حساب آخر');
+    return send(await otpSend(ph, 'ph:' + u.id + ':' + ph, c.ip));
+  }
+  if (p === '/api/me/phone/verify' && m === 'POST') {
+    const u = authUser(req), ph = String(body.phone || '').replace(/\D/g, '').replace(/^0/, '');
+    if (!validPhone(ph)) throw httpErr(400, 'رقم هاتف غير صالح');
+    if ((u.cnt.phone || 0) >= MAX_CHANGES) throw httpErr(403, 'استنفدت تغييرات رقم الهاتف (3 من 3)');
+    if (byPhone(ph)) throw httpErr(409, 'هذا الرقم مسجّل في حساب آخر');
+    otpCheck('ph:' + u.id + ':' + ph, body.code);
+    logChange(u, 'phone', u.phone, ph, c); u.phone = ph; u.cnt.phone = (u.cnt.phone || 0) + 1; touch(u, c); save();
+    return send({ user: pubUser(u) });
+  }
+
+  /* ===== لوحة التحكم ===== */
+  if (m === 'POST' && p === '/api/admin/login') {
+    if (!ADMIN_HASH) throw httpErr(503, 'لم يُضبط رمز دخول اللوحة على الخادم');
+    if (!limit('al:' + c.ip, 5, 15 * 60e3)) throw httpErr(429, 'محاولات كثيرة، حاول بعد 15 دقيقة');
+    if (!safeEq(sha('hamsa-admin:' + normCode(body.code)), ADMIN_HASH)) throw httpErr(401, 'رمز الدخول غير صحيح');
+    const t = crypto.randomBytes(32).toString('hex'); adminSess.set(sha(t), Date.now() + 12 * 3600e3);
+    audit('دخول إلى اللوحة', '-', { ip: maskIp(c.ip) });
+    return send({ token: t });
+  }
+  if (p.startsWith('/api/admin/')) {
+    adminAuth(req);
+    if (m === 'GET' && p === '/api/admin/users') return send({ users: db.users.map(adminUser), max: MAX_CHANGES });
+    if (m === 'GET' && p === '/api/admin/changes') {
+      const uid = url.searchParams.get('uid');
+      const l = db.changes.filter(x => !uid || x.uid === uid).slice(0, 500).map(x => { const u = db.users.find(y => y.id === x.uid) || {}; return { id: x.id, uid: x.uid, name: u.name || '—', username: u.username || '', field: x.field, old: maskVal(x.field, x.old), new: maskVal(x.field, x.new), at: x.at, ip: maskIp(x.ip), device: x.device }; });
+      return send({ changes: l });
+    }
+    if (m === 'POST' && p === '/api/admin/reveal') {
+      const u = db.users.find(x => x.id === body.id); if (!u) throw httpErr(404, 'الحساب غير موجود');
+      const dec = String(body.decision || '').trim(), auth = String(body.authority || '').trim();
+      if (dec.length < 4 || !auth) throw httpErr(400, 'أدخل رقم القرار والجهة المصدِرة');
+      audit('كشف بيانات حساب بقرار ' + dec, '@' + (u.username || u.id), { authority: auth, duration: body.duration || '' });
+      return send({ phone: '+964 ' + u.phone.slice(0, 3) + ' ' + u.phone.slice(3, 6) + ' ' + u.phone.slice(6), ips: u.ips, devices: u.devices });
+    }
+    if (m === 'POST' && p === '/api/admin/users/status') {
+      const u = db.users.find(x => x.id === body.id); if (!u) throw httpErr(404, 'الحساب غير موجود');
+      if (!['active', 'watch', 'banned'].includes(body.status)) throw httpErr(400, 'حالة غير صالحة');
+      u.status = body.status; if (body.status === 'banned') u.tokens = []; save();
+      audit({ banned: 'حظر', watch: 'مراقبة', active: 'استعادة' }[body.status], '@' + (u.username || u.id));
+      return send({ ok: true });
+    }
+    if (m === 'GET' && p === '/api/admin/audit') return send({ audit: db.audit.slice(0, 300) });
+    if (m === 'GET' && p === '/api/admin/wa') { const w = db.wa; return send({ enabled: w.enabled, provider: w.provider, url: w.url, keyMask: w.key ? w.key.slice(0, 4) + '••••••••' + w.key.slice(-4) : '', hasKey: !!w.key, sender: w.sender, otp: w.otp, log: db.waLog.slice(0, 30) }); }
+    if (m === 'PUT' && p === '/api/admin/wa') {
+      const w = db.wa;
+      if (body.url !== undefined) { const u = String(body.url).trim(); if (u && !/^https:\/\/[^\s]+$/i.test(u)) throw httpErr(400, 'الرابط يجب أن يبدأ بـ https://'); w.url = u; }
+      if (['wpsender', 'ultramsg'].includes(body.provider)) w.provider = body.provider;
+      if (body.key) w.key = String(body.key).trim();
+      if (body.sender !== undefined) w.sender = String(body.sender).trim().slice(0, 20);
+      if (body.enabled !== undefined) w.enabled = !!body.enabled;
+      if (body.otp !== undefined) w.otp = !!body.otp;
+      save(); audit('تعديل إعدادات بوابة واتساب', w.provider);
+      return send({ ok: true });
+    }
+    if (m === 'POST' && p === '/api/admin/wa/test') {
+      const to = String(body.to || '').replace(/\D/g, '').replace(/^0/, '').replace(/^964/, '');
+      if (!validPhone(to)) throw httpErr(400, 'رقم غير صالح');
+      await sendWA('964' + to, String(body.message || 'رسالة اختبار من لوحة تحكم همسة').slice(0, 500));
+      audit('رسالة اختبار واتساب', maskPhone(to)); return send({ ok: true });
+    }
+    throw httpErr(404, 'غير موجود');
+  }
+  throw httpErr(404, 'غير موجود');
+}
+
+/* ---------- HTTP ---------- */
+function json(res, s, o) { const b = JSON.stringify(o); res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(b); }
+const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'] };
+const PERMS = 'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)';
 http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]);
-  if (p === '/') p = '/index.html';
-  const f = path.join(__dirname, path.normalize(p).replace(/^(\.\.[\/\\])+/, ''));
-  if (!f.startsWith(__dirname)) { res.writeHead(403); return res.end(); }
-  fs.readFile(f, (e, d) => {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname.startsWith('/api/')) {
+    let raw = '', big = false;
+    req.on('data', d => { raw += d; if (raw.length > 300000) { big = true; req.destroy(); } });
+    req.on('end', async () => {
+      if (big) return;
+      try { let body = {}; if (raw) { try { body = JSON.parse(raw); } catch (e) { throw httpErr(400, 'طلب غير صالح'); } } await handleApi(req, res, url, body); }
+      catch (e) { if (!e.status) console.error(e); json(res, e.status || 500, { error: e.status ? e.message : 'خطأ في الخادم' }); }
+    });
+    return;
+  }
+  const f = FILES[url.pathname];
+  if (!f) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+  fs.readFile(path.join(__dirname, f[0]), (e, d) => {
     if (e) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, {'Content-Type': types[path.extname(f)] || 'application/octet-stream','Permissions-Policy':'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)','Cache-Control':'no-cache'});
-    res.end(d);
+    const h = { 'content-type': f[1], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'permissions-policy': PERMS };
+    if (f[0].endsWith('.html')) h['accept-ch'] = 'Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version';
+    if (f[0].startsWith('admin')) { h['x-robots-tag'] = 'noindex'; h['cache-control'] = 'no-store'; h['x-frame-options'] = 'DENY'; }
+    res.writeHead(200, h); res.end(d);
   });
-}).listen(process.env.PORT || 3000, '0.0.0.0');
+}).listen(PORT, '0.0.0.0', () => console.log('hamsa on', PORT));

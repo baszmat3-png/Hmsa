@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>لوحة تحكم همسة</title>
+<meta name="robots" content="noindex"><meta name="claude:search" content="لوحة إدارة لتطبيق المراسلة همسة: المستخدمون والمجموعات، فتح الدردشات بقرار قضائي، كشف بيانات الحساب، رصد الكلمات المحظورة حتى مع التمويه، وفحص الصور المخالفة. تصميم بنفسجي يعمل بالوضعين الفاتح والداكن. اسم آخر: Admin dashboard، Moderation console.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--p:#6c4df6;--pt:#edeafe;--bg:#f6f6fb;--sf:#fff;--tx:#14141f;--mu:#6b6b80;--ln:#e4e4ec;--red:#b91c1c;--rt:#fde8e8;--am:#b45309;--at:#fdf0dc;--gn:#15803d;--gt:#e1f5e7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--p:#9f8bff;--pt:#2a2548;--bg:#0b0c14;--sf:#151622;--tx:#f3f3f8;--mu:#9a9ab0;--ln:#25263a;--red:#f87171;--rt:#3a1a1f;--am:#f5b25c;--at:#37290f;--gn:#5fd68a;--gt:#12301e}}
+:root[data-theme="dark"]{--p:#9f8bff;--pt:#2a2548;--bg:#0b0c14;--sf:#151622;--tx:#f3f3f8;--mu:#9a9ab0;--ln:#25263a;--red:#f87171;--rt:#3a1a1f;--am:#f5b25c;--at:#37290f;--gn:#5fd68a;--gt:#12301e}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;margin:0}
+body{height:100%;overflow:hidden;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;background:var(--bg);color:var(--tx);display:flex;font-size:15px}
+button,input,select{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,select{cursor:text}
+:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+aside{width:236px;overflow-y:auto;background:var(--sf);border-inline-end:1px solid var(--ln);display:flex;flex-direction:column;padding:18px 12px;gap:4px;flex:none}
+.logo{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;font-weight:700;font-size:20px}
+.logo i{width:36px;height:36px;border-radius:11px;background:var(--p);color:#fff;display:grid;place-items:center;font-style:normal}
+.nv{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:12px;color:var(--mu);width:100%;text-align:start}
+.nv.on{background:var(--pt);color:var(--p);font-weight:700}
+.nv b{margin-inline-start:auto;background:var(--red);color:#fff;border-radius:99px;font-size:12px;padding:1px 8px}
+main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:16px 26px;border-bottom:1px solid var(--ln);background:var(--sf)}
+header h1{flex:1;font-size:21px}
+.ib{width:38px;height:38px;border-radius:12px;background:var(--bg);display:grid;place-items:center}
+#v{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:24px 26px 40px}
+.g{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.c{background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:16px}
+.c h3{font-size:16px;margin-bottom:12px}
+.st b{display:block;font-size:30px;font-weight:700;line-height:1.2}.st span{color:var(--mu)}
+.st.al{border-color:var(--red)}.st.al b{color:var(--red)}
+.tb{width:100%;border-collapse:collapse}
+.tb th{text-align:start;color:var(--mu);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--ln)}
+.tb td{padding:11px 10px;border-bottom:1px solid var(--ln);vertical-align:middle}
+.wrap{overflow-x:auto}
+.tg{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;background:var(--pt);color:var(--p)}
+.tg.r{background:var(--rt);color:var(--red)}.tg.a{background:var(--at);color:var(--am)}.tg.n{background:var(--gt);color:var(--gn)}
+.btn{padding:8px 14px;border-radius:11px;background:var(--p);color:#fff;font-weight:500}
+[data-theme=dark] .btn,.dk .btn{color:#14141f}
+.btn.s{background:var(--pt);color:var(--p)}.btn.d{background:var(--rt);color:var(--red)}
+.in{width:100%;padding:10px 14px;border-radius:12px;border:1px solid var(--ln);background:var(--bg);margin-bottom:10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.av{width:36px;height:36px;border-radius:50%;background:var(--c);color:#fff;display:inline-grid;place-items:center;font-weight:700;margin-inline-end:10px;vertical-align:middle}
+.mask{font-family:ui-monospace,monospace;direction:ltr;display:inline-block;letter-spacing:1px}
+.lock{text-align:center;padding:34px 16px}.lock svg{color:var(--p)}.lock p{color:var(--mu);margin:8px auto 16px;max-width:420px;line-height:1.8}
+.msg{padding:10px 14px;border-radius:14px;background:var(--bg);max-width:78%;margin-bottom:8px;line-height:1.7}
+.msg.o{margin-inline-start:auto;background:var(--pt)}
+.msg.fl{outline:2px solid var(--red);background:var(--rt)}
+.msg small{display:block;color:var(--mu);font-size:12px}
+.chip{padding:6px 14px;border-radius:99px;background:var(--bg);color:var(--mu);margin:0 0 10px 6px}.chip.on{background:var(--p);color:#fff;font-weight:700}mark{background:var(--red);color:#fff;border-radius:4px;padding:0 4px}
+.ph{aspect-ratio:1;border-radius:14px;background:linear-gradient(135deg,#6c4df6,#be185d);filter:blur(14px);position:relative}
+.pw{position:relative;overflow:hidden;border-radius:14px}
+.pw .ov{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:700;text-shadow:0 1px 4px #000a;text-align:center;padding:6px}
+.bars{display:flex;align-items:flex-end;gap:10px;height:140px}.bars i{flex:1;background:var(--p);border-radius:8px 8px 0 0;position:relative}.bars span{position:absolute;bottom:-22px;inset-inline:0;text-align:center;font-size:12px;color:var(--mu);font-style:normal}
+.md{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:16px;z-index:9}
+.md>div{background:var(--sf);border-radius:20px;padding:22px;width:100%;max-width:440px;max-height:90dvh;overflow:auto}
+.md h3{margin-bottom:6px}.md p{color:var(--mu);margin-bottom:14px;line-height:1.7}
+#t{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom,0px));inset-inline:0;margin:auto;width:max-content;max-width:90%;background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:99px;opacity:0;transition:.2s;pointer-events:none;z-index:10}#t.s{opacity:1}
+@media(max-width:760px){body{flex-direction:column-reverse}aside{width:100%;flex-direction:row;overflow-x:auto;padding:8px;border:0;border-top:1px solid var(--ln)}.logo{display:none}.nv{flex-direction:column;gap:2px;font-size:12px;padding:8px 10px;width:auto;white-space:nowrap}.nv b{display:none}#v{padding:16px}header{padding:12px 16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px}
+#gate form{width:100%;max-width:380px;text-align:center}
+#gate .logo{justify-content:center;padding:0 0 8px}
+#gate .in{text-align:center;letter-spacing:3px;direction:ltr;font-size:18px;margin-top:16px}
+#gate p{color:var(--mu);line-height:1.8}
+.err{color:var(--red);min-height:22px;margin:2px 0 10px}
+.lb{display:block;margin:14px 0 6px;color:var(--mu);font-size:14px}
+.ck{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--ln);border-radius:14px;margin-bottom:6px}
+.ck input{width:20px;height:20px;accent-color:var(--p);margin-top:3px;flex:none}.ck b{display:block}.ck small{color:var(--mu);line-height:1.7}
+.pv{display:flex;gap:10px;margin-bottom:6px}.pv button{flex:1;padding:12px;border-radius:12px;border:1px solid var(--ln);font-weight:700}.pv .on{background:var(--p);color:#fff;border-color:var(--p)}
+[data-theme=dark] .pv .on{color:#14141f}
+.ltr{direction:ltr;text-align:left}
+.hint{color:var(--mu);font-size:13px;line-height:1.7;margin:-4px 0 8px}
+.cnt{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--bg);margin-inline-end:6px}
+.cnt.full{background:var(--rt);color:var(--red)}
+.fr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fr .mask{margin:0}
+.ln{padding:6px 0;border-bottom:1px solid var(--ln)}.ln:last-child{border:0}
+.dm{opacity:.75}
+</style>
+</head>
+<body>
+<div id="gate"><form onsubmit="return gateGo(event)"><div class="logo"><i>ه</i>همسة</div><h2 style="font-size:22px;margin-top:6px">لوحة التحكم</h2><p>أدخل رمز الدخول للمتابعة.</p><input class="in" id="gc" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"><div class="err" id="ge"></div><button class="btn" style="width:100%;padding:13px" id="gb">دخول</button></form></div>
+<aside id="nav"></aside>
+<main><header><h1 id="ttl"></h1><button class="ib" onclick="tg()" aria-label="تبديل الوضع">◐</button><button class="ib" onclick="lockOut()" aria-label="قفل اللوحة">🔒</button></header><div id="v"></div></main>
+<div id="t"></div>
+<script>
+const ic={ov:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',us:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M22 20a7 7 0 0 0-4-6.3"/>',gr:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',ch:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',wd:'<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',im:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',lg:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/>',lk:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',cg:'<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>',wa:'<path d="M3 21l1.7-5A9 9 0 1 1 8 19.3z"/><path d="M9 10c0 3 3 5 5 5l1.2-1.4-2-1-.8.7c-1-.4-2-1.4-2.4-2.4l.7-.8-1-2z"/>'};
+const I=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic[n]}</svg>`;
+const $=s=>document.querySelector(s);
+const toast=x=>{const e=$('#t');e.textContent=x;e.className='s';clearTimeout(toast.i);toast.i=setTimeout(()=>e.className='',2600)};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=i=>{try{return new Date(i).toLocaleString('ar-IQ',{dateStyle:'short',timeStyle:'short'})}catch(e){return i}};
+/* ===== الاتصال بالخادم والدخول ===== */
+let TOK='';try{TOK=sessionStorage.getItem('hm_adm')||''}catch(e){}
+async function adm(p,o={}){const h={'content-type':'application/json'};if(TOK)h['x-admin-token']=TOK;let r;try{r=await fetch('/api/admin'+p,{method:o.m||(o.b?'POST':'GET'),headers:h,body:o.b?JSON.stringify(o.b):undefined})}catch(e){throw {m:'تعذّر الاتصال بالخادم'}}const j=await r.json().catch(()=>({}));if(r.status==401&&p!='/login'){showGate('انتهت الجلسة، أدخل الرمز من جديد')}if(!r.ok)throw {m:j.error||'حدث خطأ',s:r.status};return j}
+const fail=e=>toast((e&&e.m)||'حدث خطأ');
+function showGate(m){TOK='';try{sessionStorage.removeItem('hm_adm')}catch(e){}$('#gate').style.display='grid';$('#ge').textContent=m||'';$('#gc').value='';$('#gc').focus()}
+function lockOut(){showGate('')}
+async function gateGo(ev){ev.preventDefault();const b=$('#gb');b.disabled=true;$('#ge').textContent='';try{const j=await adm('/login',{b:{code:$('#gc').value}});TOK=j.token;try{sessionStorage.setItem('hm_adm',TOK)}catch(e){}$('#gate').style.display='none';await boot()}catch(e){$('#ge').textContent=(e&&e.m)||'حدث خطأ'}b.disabled=false;return false}
+/* ===== البيانات ===== */
+const ADM='المشرف';
+let LOG=[['دخول إلى اللوحة (تجريبي)',ADM,'08:02'],['حظر: كرار الشمري',ADM,'07:48'],['فتح دردشة بقرار 4471/2026',ADM,'07:30'],['تجميد: عروض خاصة',ADM,'07:12'],['إضافة كلمة محظورة',ADM,'06:55']];
+const log=a=>{const d=new Date();LOG.unshift([a,ADM,d.toTimeString().slice(0,5)])};
+const COL=['#6c4df6','#be185d','#b45309','#4d7c0f','#1d4ed8','#0f766e'];
+const mPh=v=>v.replace(/^(\+964 \d{3}) \d{3} (\d{2})(\d{2})$/,'$1 ••• ••$3'),mIp=v=>{const a=v.split('.');return a[0]+'.'+a[1]+'.•••.••'},mAd=v=>v.includes('،')?v.split('،')[0]+'، ••••••':v,mIm=v=>v.slice(0,6)+'•••••••'+v.slice(-2);
+const hist=ip=>{const a=ip.split('.'),n=+a[3];return[[ip,'اليوم 08:02'],[a[0]+'.'+a[1]+'.'+a[2]+'.'+((n+3)%250+2),'أمس 21:15'],[a[0]+'.'+a[1]+'.'+((+a[2]+1)%250)+'.'+((n+9)%250+2),'الثلاثاء 17:40']]};
+const DS=[['سارة المنصور','sara_m','+964 770 555 0142','بغداد، الكرخ','185.12.40.7','active','Samsung Galaxy S23','Android 14','358912104420317',1,0],['أحمد الخفاجي','ahmad_k','+964 771 555 0188','البصرة، العشار','37.236.18.92','active','Xiaomi Redmi Note 12','Android 13','861437052918346',0,0],['نور الهدى','nour_h','+964 750 555 0119','أربيل، عينكاوا','94.75.201.33','watch','iPhone 14','iOS 17','353219087456120',2,1],['يوسف العبيدي','yousef_o','+964 780 555 0163','الموصل، الزهراء','149.255.9.14','active','HONOR X7b','Android 13','867305049128733',0,0],['مجهول 4471','user_4471','+964 790 555 0121','غير محدد','45.140.88.201','banned','Tecno Spark 10','Android 12','356738110294851',3,3],['هدى الكاظمي','huda_k','+964 772 555 0175','كربلاء، الحي','185.12.41.66','active','Samsung Galaxy A54','Android 14','358041926375508',0,1],['زينب الحسيني','zainab_h','+964 773 555 0134','النجف، الجديدة','185.12.42.18','active','OPPO A78','Android 13','864920057316249',1,0],['علي الجبوري','ali_j','+964 774 555 0198','بغداد، الأعظمية','37.236.20.5','watch','Samsung Galaxy Note9','Android 10','354789092146637',2,2],['مريم السعدي','mariam_s','+964 751 555 0107','السليمانية، سرجنار','94.75.202.71','active','iPhone 13','iOS 16','352094118362975',0,0],['كرار الشمري','karrar_sh','+964 781 555 0152','الناصرية، الحبوبي','149.255.12.40','banned','Infinix Hot 30','Android 13','869512034871620',1,2],['رنا القيسي','rana_q','+964 775 555 0186','دهوك، المركز','45.140.89.12','active','Google Pixel 7','Android 14','351846093217584',0,0]];
+const DU=DS.map((d,i)=>({k:'d'+i,real:0,i,n:d[0],un:d[1],s:d[5],c:COL[i%6],ph:{m:mPh(d[2]),f:d[2]},ad:{m:mAd(d[3]),f:d[3]},ips:hist(d[4]).map(h=>({m:mIp(h[0]),f:h[0],at:h[1]})),dev:d[6]+' · '+d[7],br:'تطبيق همسة 1.0.3',imei:{m:mIm(d[8]),f:d[8]},cnt:{username:d[9],phone:d[10]},created:'تجريبي',last:'اليوم 08:02'}));
+const DCH=[['sara_m','سارة المنصور','username','@sara_old','@sara_m','2026-12-12T09:14:00Z'],['nour_h','نور الهدى','phone','+964 750 555 •••','+964 750 555 0119','2026-12-10T18:40:00Z'],['ali_j','علي الجبوري','name','علي','علي الجبوري','2026-12-09T11:05:00Z'],['ali_j','علي الجبوري','photo','[صورة]','[صورة]','2026-12-09T11:07:00Z'],['user_4471','مجهول 4471','username','@u4470','@user_4471','2026-12-05T22:31:00Z']].map((c,i)=>({id:'dc'+i,demo:1,un:c[0],name:c[1],field:c[2],old:c[3],new:c[4],at:c[5],device:'تجريبي',ip:'—'}));
+let RU=[],CHG=[],AUD=[],WAC=null,REV={},REVD={},MAX=3;
+const norm1=u=>({k:'r'+u.id,real:1,id:u.id,n:u.name,un:u.username,s:u.status,c:COL[parseInt(u.id.slice(0,2),16)%6],ph:{m:u.phone,f:null},ips:u.ips.map(x=>({m:x.ip,f:null,at:fmt(x.at)})),dev:(u.devices[0]||{}).label||'غير معروف',br:(u.devices[0]||{}).browser||'',devs:u.devices,cnt:u.cnt,created:fmt(u.createdAt),last:fmt(u.lastSeen),bio:u.bio});
+const ALL=()=>RU.map(norm1).concat(DU);
+async function loadAll(){try{const[a,b,c,d]=await Promise.all([adm('/users'),adm('/changes'),adm('/audit'),adm('/wa')]);RU=a.users;MAX=a.max;CHG=b.changes;AUD=c.audit;WAC=d}catch(e){fail(e)}}
+const WORDS0=['مخدرات','تهريب','اغتصاب','ابتزاز','سلاح'];let WORDS=WORDS0.slice();
+const G=[['فريق التصميم',24,0,'نشطة'],['العائلة',9,0,'نشطة'],['تجارة سريعة',412,7,'نشطة'],['أصدقاء الجامعة',58,1,'نشطة'],['عروض خاصة',133,14,'مجمدة'],['ألعاب ومسابقات',301,3,'نشطة'],['سوق الموصل',87,5,'نشطة'],['دعم فني',40,0,'نشطة']].map((g,i)=>({n:g[0],m:g[1],r:g[2],s:g[3],id:i}));
+const CH=[{id:0,a:'سارة المنصور',b:'أحمد الخفاجي',ms:[['a','هل انتهيت من التقرير؟','14:50'],['b','تقريبًا، أرسله لك بعد الغداء','14:52'],['a','تمام شكرًا','14:55']]},{id:1,a:'مجهول 4471',b:'يوسف العبيدي',ms:[['a','عندي بضاعة جديدة','21:10'],['b','أي نوع؟','21:11'],['a','م.خ.د.ر.ا.ت نظيفة وبسعر قليل','21:12'],['a','ت ه ر ي ـــ ـب لحد باب البيت','21:14']]},{id:2,a:'نور الهدى',b:'هدى الكاظمي',ms:[['a','شفتي الفلم أمس؟','19:30'],['b','إي، كان جميل جدًا','19:33']]},{id:3,a:'علي الجبوري',b:'كرار الشمري',ms:[['a','وصلت الشحنة؟','10:02'],['b','[صورة]','10:05'],['b','ت.ه.ر.ي.ب مضمون وما أحد يعرف','10:06'],['a','[صوت]','10:09']]},{id:4,a:'زينب الحسيني',b:'مريم السعدي',ms:[['a','نلتقي بعد المحاضرة؟','12:30'],['b','تمام، عند الكافتيريا','12:31'],['a','[صوت]','12:35']]}];
+const IMG=[{id:0,u:'مجهول 4471',why:'محتوى جنسي',sc:97,st:'new'},{id:1,u:'مجهول 4471',why:'عنف / محتوى إجرامي',sc:91,st:'new'},{id:2,u:'عروض خاصة (مجموعة)',why:'محتوى جنسي',sc:84,st:'new'},{id:3,u:'تجارة سريعة (مجموعة)',why:'اشتباه باستغلال أطفال',sc:99,st:'new',csam:1},{id:4,u:'علي الجبوري',why:'سلاح',sc:88,st:'new'},{id:5,u:'كرار الشمري',why:'محتوى جنسي',sc:93,st:'new'}];
+const AR='ؐ-ًؚ-ٰٟۖ-ۭـ';
+function norm(s){const m={'5':'خ','3':'ع','7':'ح','9':'ق','0':'و','1':'ا','@':'ا','$':'س'};return String(s).replace(new RegExp('['+AR+']','g'),'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[0-9@$]/g,c=>m[c]).replace(/[^\u0621-\u064Aa-z]/gi,'').replace(/(.)\1+/g,'$1')}
+const hit=t=>{const n=norm(t);return WORDS.find(w=>n.includes(norm(w)))};
+let P='ov',OPEN={},sel=null,UF='all',UQ='',CF='all',CQ='';
+const PG=[['ov','نظرة عامة','ov'],['us','المستخدمون','us'],['cg','سجل التغييرات','cg'],['wa','ربط واتساب','wa'],['gr','المجموعات','gr'],['ch','الدردشات','ch'],['wd','الكلمات المحظورة','wd'],['im','فحص الصور','im'],['lg','سجل التدقيق','lg']];
+const nF=()=>CH.reduce((a,c)=>a+c.ms.filter(m=>hit(m[1])).length,0);
+const nI=()=>IMG.filter(i=>i.st=='new').length;
+function nav(){$('#nav').innerHTML=`<div class="logo"><i>ه</i>همسة</div>`+PG.map(p=>`<button class="nv ${P==p[0]?'on':''}" onclick="go('${p[0]}')">${I(p[2])}${p[1]}${p[0]=='wd'&&nF()?`<b>${nF()}</b>`:''}${p[0]=='im'&&nI()?`<b>${nI()}</b>`:''}</button>`).join('')}
+const go=p=>{P=p;sel=null;draw()};
+function tg(){const r=document.documentElement,d=r.dataset.theme=='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);r.dataset.theme=d?'light':'dark'}
+const sb=s=>({active:'<span class="tg n">نشط</span>',watch:'<span class="tg a">تحت المراقبة</span>',banned:'<span class="tg r">محظور</span>'}[s]);
+const FL={name:'الاسم',bio:'النبذة',photo:'الصورة',username:'اسم المستخدم',phone:'رقم الهاتف',created:'إنشاء الحساب'};
+const allChanges=()=>CHG.map(c=>({...c,un:c.username})).concat(DCH).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+const chRow=c=>`<tr class="${c.demo?'dm':''}"><td style="white-space:nowrap">${esc(fmt(c.at))}</td><td><b>${esc(c.name)}</b><br><small class="mask" style="color:var(--mu)">@${esc(c.un)}</small>${c.demo?' <span class="tg">تجريبي</span>':''}</td><td><span class="tg ${c.field=='phone'||c.field=='username'?'a':''}">${esc(FL[c.field]||c.field)}</span></td><td>${c.field=='created'?'—':`<bdi class="mask">${esc(c.old||'—')}</bdi> ← <bdi class="mask">${esc(c.new)}</bdi>`}</td><td style="color:var(--mu)">${esc(c.device)}</td></tr>`;
+const V={
+ov(){const d=[40,55,48,70,62,85,74],dy=['س','ح','ن','ث','ر','خ','ج'],td=CHG.filter(c=>Date.now()-new Date(c.at)<864e5).length;
+return `<div class="g g4"><div class="c st"><b>${RU.length}</b><span>حسابات مسجّلة فعليًا</span></div><div class="c st"><b>${td}</b><span>تغييرات آخر 24 ساعة</span></div><div class="c st al"><b>${nF()}</b><span>رسائل مخالفة (تجريبي)</span></div><div class="c st al"><b>${nI()}</b><span>صور بانتظار المراجعة (تجريبي)</span></div></div>
+<div class="g g2" style="margin-top:14px"><div class="c"><h3>مستخدمون جدد آخر 7 أيام (تجريبي)</h3><div class="bars" style="margin-bottom:26px">${d.map((h,i)=>`<i style="height:${h}%"><span>${dy[i]}</span></i>`).join('')}</div></div>
+<div class="c"><h3>تنبيهات</h3>${nI()?`<p style="margin-bottom:10px"><span class="tg r">عاجل</span> ${nI()} صور مخالفة محجوبة بانتظار قرارك</p>`:''}${nF()?`<p style="margin-bottom:10px"><span class="tg a">رصد</span> ${nF()} رسائل تحتوي كلمات محظورة</p>`:''}<p><span class="tg">عادي</span> ${ALL().filter(u=>u.s=='watch').length} حسابات تحت المراقبة</p></div></div><div class="g g2" style="margin-top:14px"><div class="c"><h3>آخر تغييرات الحسابات</h3>${allChanges().slice(0,5).map(c=>`<p style="margin-bottom:8px">${esc(c.name)} · ${esc(FL[c.field]||c.field)} <span style="color:var(--mu)">· ${esc(fmt(c.at))}</span></p>`).join('')||'<p style="color:var(--mu)">لا توجد تغييرات</p>'}</div><div class="c"><h3>آخر النشاط</h3>${AUD.slice(0,5).map(l=>`<p style="margin-bottom:8px">${esc(l.action)} <span style="color:var(--mu)">· ${esc(fmt(l.at))}</span></p>`).join('')||'<p style="color:var(--mu)">—</p>'}</div></div>`},
+us(){if(sel!==null){const u=ALL().find(x=>x.k==sel);if(!u){sel=null;return V.us()}const r=REV[u.k],D=REVD[u.k];
+const full=(m,f)=>r&&f!=null?f:m,mv=s=>`<span class="mask">${esc(s)}</span>`;
+const phv=u.real?(r&&D?D.phone:u.ph.m):(r?u.ph.f:u.ph.m);
+const ipsv=u.ips.map((x,i)=>{const f=u.real?(r&&D&&D.ips[i]?D.ips[i].ip:null):x.f;return `<div class="ln">${mv(r&&f?f:x.m)} <span style="color:var(--mu)">· ${esc(x.at)}</span></div>`}).join('');
+const mine=allChanges().filter(c=>c.un==u.un);
+const row=(l,v)=>`<tr><td style="color:var(--mu);white-space:nowrap">${l}</td><td>${v}</td></tr>`;
+return `<button class="btn s" onclick="sel=null;draw()">رجوع</button><div class="c" style="margin-top:14px"><div class="row"><span class="av" style="--c:${u.c}">${esc((u.n||'؟')[0])}</span><div style="flex:1"><h3 style="margin:0">${esc(u.n)} ${u.real?'':'<span class="tg">تجريبي</span>'}</h3><small class="mask" style="color:var(--mu)">@${esc(u.un)}</small></div>${sb(u.s)}</div><div class="wrap"><table class="tb" style="margin-top:12px">
+${row('رقم الهاتف',mv(phv))}${u.ad?row('العنوان',mv(r?u.ad.f:u.ad.m)):''}${row('عنوان IP الأخير',u.ips[0]?mv((r&&(u.real?(D&&D.ips[0]&&D.ips[0].ip):u.ips[0].f))||u.ips[0].m):'—')}${row('سجل IP',ipsv||'—')}${row('الجهاز','<b>'+esc(u.dev)+'</b>'+(u.br?'<br><small style="color:var(--mu)">'+esc(u.br)+'</small>':''))}${u.imei?row('IMEI',mv(r?u.imei.f:u.imei.m)):''}${row('تاريخ التسجيل',esc(u.created))}${row('آخر ظهور',esc(u.last||'—'))}${row('تغييرات الحساب','<span class="cnt '+(u.cnt.username>=MAX?'full':'')+'">اسم المستخدم '+u.cnt.username+'/'+MAX+'</span><span class="cnt '+(u.cnt.phone>=MAX?'full':'')+'">الهاتف '+u.cnt.phone+'/'+MAX+'</span>')}</table></div>
+${r?`<p style="color:var(--gn);margin-top:10px">كُشفت بقرار رقم ${esc(r)} وسُجّل ذلك في السجل</p>`:`<div class="lock"><p>البيانات الحساسة مخفية جزئيًا. لكشفها أدخل رقم القرار القضائي.</p><button class="btn" onclick="court('acc','${u.k}')">كشف بقرار قضائي</button></div>`}
+<h3 style="margin:14px 0 6px">سجل تغييرات هذا الحساب</h3>${mine.length?`<div class="wrap"><table class="tb"><tbody>${mine.map(chRow).join('')}</tbody></table></div>`:'<p style="color:var(--mu)">لا توجد تغييرات</p>'}
+<div class="row" style="margin-top:12px">${u.s!='banned'?`<button class="btn d" onclick="act('${u.k}','banned')">حظر الحساب</button>`:`<button class="btn s" onclick="act('${u.k}','active')">استعادة الحساب</button>`}${u.s=='active'?`<button class="btn s" onclick="act('${u.k}','watch')">وضع تحت المراقبة</button>`:''}</div></div>`}
+return `<div class="c wrap"><div class="row" style="gap:0">${[['all','الكل'],['active','نشط'],['watch','مراقبة'],['banned','محظور']].map(f=>`<button class="chip ${UF==f[0]?'on':''}" onclick="uc('${f[0]}')">${f[1]}</button>`).join('')}</div><input class="in" placeholder="بحث بالاسم أو اليوزر" value="${esc(UQ)}" oninput="fu(this.value)"><table class="tb"><thead><tr><th>الحساب</th><th>الحالة</th><th></th></tr></thead><tbody id="ub">${ur(fl())}</tbody></table></div>`},
+cg(){const L=allChanges().filter(c=>(CF=='all'||c.field==CF)&&(!CQ||(c.name+c.un).includes(CQ)));
+return `<div class="c wrap"><p class="hint" style="margin:0 0 10px">كل تغيير في بيانات أي حساب يُسجَّل هنا. الحد المسموح لكل حساب: ${MAX} تغييرات لرقم الهاتف و${MAX} لاسم المستخدم. الأرقام والعناوين تظهر مخفية جزئيًا.</p><div class="row" style="gap:0">${[['all','الكل'],['username','اسم المستخدم'],['phone','رقم الهاتف'],['name','الاسم'],['photo','الصورة'],['bio','النبذة']].map(f=>`<button class="chip ${CF==f[0]?'on':''}" onclick="CF='${f[0]}';draw()">${f[1]}</button>`).join('')}</div><input class="in" placeholder="بحث بالاسم أو اليوزر" value="${esc(CQ)}" oninput="CQ=this.value;$('#cb').innerHTML=cbody()"><table class="tb"><thead><tr><th>الوقت</th><th>الحساب</th><th>التغيير</th><th>من ← إلى</th><th>الجهاز</th></tr></thead><tbody id="cb">${cbody()}</tbody></table></div>`},
+wa(){const w=WAC||{};const st=w.enabled&&w.url&&w.hasKey;
+return `<div class="g g2"><div class="c"><div class="row" style="margin-bottom:10px"><h3 style="margin:0;flex:1">ربط بوابة واتساب (API)</h3><span class="tg ${st?'n':'a'}">${st?'مفعّل':'غير مفعّل'}</span></div>
+<label class="ck"><input type="checkbox" id="wen" ${w.enabled?'checked':''}><span><b>تفعيل إرسال رسائل واتساب</b><small>عند الإيقاف لا تُرسل أي رسالة (OTP، التنبيهات).</small></span></label>
+<label class="ck"><input type="checkbox" id="wot" ${w.otp!==false?'checked':''}><span><b>إرسال رموز التحقق (OTP) عبر واتساب</b><small>عند التفعيل يصل رمز التسجيل وتغيير الرقم إلى واتساب المستخدم بدل الوضع التجريبي.</small></span></label>
+<span class="lb">مزوّد الخدمة</span><div class="pv"><button type="button" id="p_ultramsg" class="${w.provider=='ultramsg'?'on':''}" onclick="pickProv('ultramsg')">UltraMsg</button><button type="button" id="p_wpsender" class="${w.provider!='ultramsg'?'on':''}" onclick="pickProv('wpsender')">WPSender</button></div>
+<span class="lb">رابط الـ API</span><input class="in ltr" id="wurl" placeholder="https://your-wpsender.example.com" value="${esc(w.url||'')}" autocomplete="off">
+<span class="lb">مفتاح الـ API (API Key)</span><input class="in ltr" id="wkey" type="password" placeholder="${w.hasKey?esc(w.keyMask):'wps_...'}" autocomplete="new-password"><p class="hint">${w.hasKey?'المفتاح محفوظ على الخادم. اتركه فارغًا للإبقاء عليه أو أدخل مفتاحًا جديدًا لاستبداله.':'أدخل مفتاح الخدمة. يُحفظ على الخادم ولا يُعرض هنا مرة أخرى.'}</p>
+<span class="lb">رقم الإرسال الرسمي (Sender)</span><input class="in ltr" id="wsn" placeholder="+9647XXXXXXXXX" value="${esc(w.sender||'')}" autocomplete="off">
+<button class="btn" onclick="waSave()">حفظ الإعدادات</button></div>
+<div class="c"><h3>رسالة اختبار</h3><p class="hint">تُرسل عبر الإعدادات المحفوظة (احفظ أولًا).</p><span class="lb">رقم المستلم</span><input class="in ltr" id="wto" placeholder="7XX XXX XXXX" inputmode="tel" autocomplete="off"><span class="lb">النص</span><input class="in" id="wms" value="رسالة اختبار من لوحة تحكم همسة" autocomplete="off"><button class="btn s" onclick="waTest()">إرسال اختبار</button>
+<h3 style="margin:18px 0 8px">آخر عمليات الإرسال</h3>${(w.log||[]).length?`<div class="wrap"><table class="tb"><tbody>${w.log.map(l=>`<tr><td>${esc(fmt(l.at))}</td><td class="mask">${esc(l.to)}</td><td>${l.ok?'<span class="tg n">وصلت</span>':'<span class="tg r">فشلت</span> <small>'+esc(l.note)+'</small>'}</td></tr>`).join('')}</tbody></table></div>`:'<p style="color:var(--mu)">لا توجد عمليات بعد</p>'}</div></div>`},
+gr(){if(sel!==null){const g=G[sel];return `<button class="btn s" onclick="sel=null;draw()">رجوع</button><div class="c" style="margin-top:14px"><div class="row"><h3 style="margin:0;flex:1">${esc(g.n)}</h3><span class="tg ${g.s=='مجمدة'?'r':'n'}">${g.s}</span></div><p style="color:var(--mu);margin:8px 0">${g.m} عضوًا، ${g.r} بلاغات (تجريبي)</p><div class="row" style="margin-top:14px"><button class="btn d" onclick="fz(${g.id})">${g.s=='مجمدة'?'إلغاء التجميد':'تجميد المجموعة'}</button></div></div>`}return `<div class="c wrap"><table class="tb"><thead><tr><th>المجموعة</th><th>الأعضاء</th><th>بلاغات</th><th>الحالة</th><th></th></tr></thead><tbody>${G.map(g=>`<tr><td><b>${esc(g.n)}</b></td><td>${g.m}</td><td>${g.r?`<span class="tg r">${g.r}</span>`:'0'}</td><td><span class="tg ${g.s=='مجمدة'?'r':'n'}">${g.s}</span></td><td><button class="btn s" onclick="sel=${g.id};draw()">التفاصيل</button> <button class="btn s" onclick="fz(${g.id})">${g.s=='مجمدة'?'إلغاء التجميد':'تجميد'}</button></td></tr>`).join('')}</tbody></table></div>`},
+ch(){if(sel!==null){const c=CH[sel];if(!OPEN[c.id])return `<button class="btn s" onclick="sel=null;draw()">رجوع</button><div class="c lock" style="margin-top:14px">${I('lk',44)}<h3>المحادثة مقفلة</h3><p>بين ${esc(c.a)} و${esc(c.b)}. لا تُفتح إلا بقرار قضائي موثّق.</p><button class="btn" onclick="court('chat',${c.id})">إدخال القرار القضائي</button></div>`;
+return `<button class="btn s" onclick="sel=null;draw()">رجوع</button><div class="c" style="margin-top:14px"><p style="color:var(--gn);margin-bottom:12px">مفتوحة بقرار رقم ${esc(OPEN[c.id])}</p>${c.ms.map(m=>{const w=hit(m[1]);return `<div class="msg ${m[0]=='b'?'o':''} ${w?'fl':''}"><small>${esc(m[0]=='a'?c.a:c.b)} · ${m[2]}</small>${m[1]=='[صورة]'?'<div class="pw" style="width:150px"><div class="ph"></div><div class="ov">صورة محجوبة</div></div>':m[1]=='[صوت]'?'🎙️ رسالة صوتية 0:14':esc(m[1])}${w?`<small style="color:var(--red)">كُشفت الكلمة المحظورة: ${esc(w)}</small>`:''}</div>`}).join('')}</div>`}
+return `<div class="c wrap"><p class="hint" style="margin:0 0 10px">بيانات تجريبية: لا تُخزَّن محتويات المحادثات على الخادم حاليًا.</p><table class="tb"><thead><tr><th>الطرفان</th><th>الحالة</th><th></th></tr></thead><tbody>${CH.map(c=>{const f=c.ms.filter(m=>hit(m[1])).length;return `<tr><td>${esc(c.a)} و${esc(c.b)}</td><td>${f?`<span class="tg r">${f} مخالفة</span>`:'<span class="tg n">سليمة</span>'} ${OPEN[c.id]?'<span class="tg">مفتوحة</span>':I('lk',16)}</td><td><button class="btn s" onclick="sel=${c.id};draw()">عرض</button></td></tr>`}).join('')}</tbody></table></div>`},
+wd(){return `<div class="g g2"><div class="c"><h3>إضافة كلمة محظورة</h3><div class="row" style="flex-wrap:nowrap"><input class="in" id="nw" placeholder="الكلمة" style="margin:0"><button class="btn" onclick="aw()">إضافة</button></div><div class="row" style="margin-top:14px">${WORDS.map((w,i)=>`<span class="tg r">${esc(w)} · ${hc(w)} <button onclick="WORDS.splice(${i},1);draw()" aria-label="حذف">✕</button></span>`).join('')}</div></div>
+<div class="c"><h3>اختبار الكشف</h3><input class="in" placeholder="جرّب: م5درات أو م.خ.د.ر.ا.ت" oninput="tw(this.value)"><p id="tr" style="color:var(--mu)">اكتب نصًا لترى هل يُرصد.</p></div></div>`},
+im(){return `<div class="g g4">${IMG.map(i=>`<div class="c"><div class="pw"><div class="ph"></div><div class="ov">${i.st=='new'?'محجوبة':'تمت المراجعة'}</div></div><p style="margin:10px 0 4px"><b>${esc(i.why)}</b> <span class="tg r">${i.sc}%</span></p><p style="color:var(--mu);margin-bottom:10px">${esc(i.u)}</p>${i.st=='new'?`<div class="row"><button class="btn d" onclick="ir(${i.id},'ok')">تأكيد وحظر</button><button class="btn s" onclick="ir(${i.id},'fp')">بلاغ خاطئ</button></div>${i.csam?`<button class="btn" style="margin-top:8px;width:100%" onclick="ir(${i.id},'rep')">إبلاغ الجهات المختصة</button>`:''}`:'<span class="tg n">'+i.st+'</span>'}</div>`).join('')}</div>`},
+lg(){return `<div class="c wrap"><table class="tb"><tbody>${AUD.map(l=>`<tr><td>${esc(l.action)}${l.target&&l.target!='-'?` <small class="mask" style="color:var(--mu)">${esc(l.target)}</small>`:''}</td><td style="color:var(--mu)">${esc(l.by)}</td><td style="white-space:nowrap">${esc(fmt(l.at))}</td></tr>`).join('')}${LOG.map(l=>`<tr class="dm"><td>${esc(l[0])}</td><td style="color:var(--mu)">${esc(l[1])}</td><td>${l[2]}</td></tr>`).join('')}</tbody></table></div>`}};
+const cbody=()=>allChanges().filter(c=>(CF=='all'||c.field==CF)&&(!CQ||(c.name+c.un).includes(CQ))).map(chRow).join('')||'<tr><td colspan="5" style="color:var(--mu)">لا توجد نتائج</td></tr>';
+const fl=()=>ALL().filter(u=>(u.n+u.un).includes(UQ)&&(UF=='all'||u.s==UF));
+const ur=a=>a.map(u=>`<tr><td><span class="av" style="--c:${u.c}">${esc((u.n||'؟')[0])}</span>${esc(u.n)} <small class="mask" style="color:var(--mu)">@${esc(u.un)}</small> ${u.real?'':'<span class="tg">تجريبي</span>'}</td><td>${sb(u.s)}</td><td><button class="btn s" onclick="sel='${u.k}';draw()">الملف</button></td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--mu)">لا توجد حسابات</td></tr>';
+function fu(q){UQ=q;$('#ub').innerHTML=ur(fl())}function uc(f){UF=f;draw()}const hc=w=>CH.reduce((a,c)=>a+c.ms.filter(m=>norm(m[1]).includes(norm(w))).length,0);
+async function act(k,s){const u=ALL().find(x=>x.k==k);if(u.real){try{await adm('/users/status',{b:{id:u.id,status:s}});await loadAll()}catch(e){return fail(e)}}else{DU[u.i].s=s;log((s=='banned'?'حظر':s=='watch'?'مراقبة':'استعادة')+': '+u.n)}toast('تم');draw()}
+function fz(i){const g=G[i];g.s=g.s=='مجمدة'?'نشطة':'مجمدة';log((g.s=='مجمدة'?'تجميد: ':'إلغاء تجميد: ')+g.n);toast('تم');draw()}
+function aw(){const v=$('#nw').value.trim();if(!v)return;WORDS.push(v);log('إضافة كلمة محظورة');toast('أُضيفت، والرصد يعمل فورًا');draw()}
+function tw(v){const w=hit(v);$('#tr').innerHTML=w?`<mark>رُصدت: ${esc(w)}</mark>`:'لا شيء مخالف'}
+function ir(i,a){IMG[i].st={ok:'حُظر الحساب',fp:'بلاغ خاطئ',rep:'أُبلغت الجهات'}[a];log('صورة: '+IMG[i].st+' ('+IMG[i].u+')');toast('تم');draw()}
+let PROV='';function pickProv(p){PROV=p;['ultramsg','wpsender'].forEach(x=>$('#p_'+x).classList.toggle('on',x==p))}
+async function waSave(){const b={enabled:$('#wen').checked,otp:$('#wot').checked,provider:PROV||(WAC&&WAC.provider)||'wpsender',url:$('#wurl').value.trim(),sender:$('#wsn').value.trim()};const k=$('#wkey').value.trim();if(k)b.key=k;try{await adm('/wa',{m:'PUT',b});await loadAll();toast('تم حفظ إعدادات واتساب');draw()}catch(e){fail(e)}}
+async function waTest(){try{await adm('/wa/test',{b:{to:$('#wto').value,message:$('#wms').value}});toast('أُرسلت رسالة الاختبار')}catch(e){fail(e)}await loadAll();draw()}
+function court(k,id){const d=document.createElement('div');d.className='md';d.id='md';d.innerHTML=`<div><h3>قرار قضائي مطلوب</h3><p>يُسجَّل كل كشف أو فتح في السجل باسمك.</p><input class="in" id="cn" placeholder="رقم القرار"><input class="in" id="ci" placeholder="الجهة المصدِرة"><select class="in" id="cd"><option>24 ساعة</option><option>7 أيام</option><option>30 يومًا</option></select><div class="row"><button class="btn" id="ok">تأكيد</button><button class="btn s" onclick="$('#md').remove()">إلغاء</button></div></div>`;document.body.appendChild(d);
+$('#ok').onclick=async()=>{const n=$('#cn').value.trim(),a=$('#ci').value.trim();if(n.length<4||!a)return toast('أدخل رقم القرار والجهة');
+if(k=='chat'){OPEN[id]=n;log('فتح دردشة بقرار '+n)}else{const u=ALL().find(x=>x.k==id);if(u.real){try{REVD[id]=await adm('/reveal',{b:{id:u.id,decision:n,authority:a,duration:$('#cd').value}});await loadAll()}catch(e){return fail(e)}}else log('كشف بيانات بقرار '+n);REV[id]=n}
+d.remove();draw()}}
+function draw(){nav();$('#ttl').textContent=PG.find(p=>p[0]==P)[1];$('#v').innerHTML=V[P]()}
+async function boot(){await loadAll();draw()}
+if(TOK){$('#gate').style.display='none';boot()}else{nav();$('#ttl').textContent='';setTimeout(()=>$('#gc').focus(),50)}
+</script>
+</body>
+</html>
