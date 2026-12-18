@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -63,3 +65,14 @@ jobs:
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/bundle/release/app-release.aab
+
+      - name: Publish release with direct download links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk hamsa.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab hamsa.aab
+          gh release create "build-${{ github.run_number }}" hamsa.apk hamsa.aab \
+            --title "Hamsa build ${{ github.run_number }}" \
+            --notes "Signed APK and AAB (com.hamsa.app)" \
+            --target "${{ github.sha }}"
