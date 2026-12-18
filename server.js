@@ -9,7 +9,7 @@ http.createServer((req, res) => {
   if (!f.startsWith(__dirname)) { res.writeHead(403); return res.end(); }
   fs.readFile(f, (e, d) => {
     if (e) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, {'Content-Type': types[path.extname(f)] || 'application/octet-stream'});
+    res.writeHead(200, {'Content-Type': types[path.extname(f)] || 'application/octet-stream','Permissions-Policy':'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)','Cache-Control':'no-cache'});
     res.end(d);
   });
 }).listen(process.env.PORT || 3000, '0.0.0.0');

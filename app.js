@@ -127,3 +127,12 @@ const b=(i,t,f,on,cl)=>`<button type="button" class="cb ${on?'on':''} ${cl||''}"
 const rows=s.st=='in'?`<div class="cr">${b('✕','رفض','endCall()',0,'rd')}${b('✆','رد','ans()',0,'gn')}</div><div class="cr">${b('💬','رسالة',`endCall();toast('تم إرسال: لا أستطيع الرد الآن')`)}</div>`:`<div class="cr">${b('📹','كاميرا',`tg('v')`,s.v)}${b('🔊','مكبر الصوت',`tg('s')`,s.s)}${b('🎙️',s.m?'إلغاء الكتم':'كتم',`tg('m')`,s.m)}</div><div class="cr">${b('✆','إنهاء','endCall()',0,'rd')}</div>`;
 o.innerHTML=`<div class="cav ${s.st=='act'?'':'pl'}">${av(s.c,s.n,120)}</div><h2>${s.n}</h2><p id="ct">${s.st=='act'?cfmt(Math.floor((Date.now()-s.t0)/1000)):st}</p>${s.st=='act'&&s.m?'<p style="font-size:14px;margin-top:6px">🎙️ المايكروفون مكتوم</p>':''}<div class="cs"></div>${rows}`}
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="#/"]');if(a){e.preventDefault();go(a.getAttribute('href').slice(2))}});route();
+
+/* طلب الأذونات: المايكروفون والكاميرا والموقع والإشعارات (بعد أول نقرة من المستخدم) */
+async function askPerms(){
+  if(LS.get('perms')=='1')return;LS.set('perms','1');
+  try{if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){const s=await navigator.mediaDevices.getUserMedia({audio:true,video:true}).catch(()=>navigator.mediaDevices.getUserMedia({audio:true}));s&&s.getTracks().forEach(t=>t.stop())}}catch(e){}
+  try{navigator.geolocation&&navigator.geolocation.getCurrentPosition(()=>{},()=>{})}catch(e){}
+  try{window.Notification&&Notification.permission=='default'&&await Notification.requestPermission()}catch(e){}
+}
+document.addEventListener('click',askPerms,{once:true});
