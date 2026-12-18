@@ -32,7 +32,8 @@ jobs:
             echo "::error::Secret KEYSTORE_BASE64 is missing (Settings > Secrets and variables > Actions)"
             exit 1
           fi
-          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' > "$RUNNER_TEMP/ks.b64"
+          # يلتقط أطول سطر (قيمة base64) حتى لو لُصقت معه أسطر إضافية
+          printf '%s\n' "$KEYSTORE_BASE64" | tr -d '\r' | awk '{ if (length($0) > m) { m = length($0); l = $0 } } END { print l }' | tr -d ' \t' > "$RUNNER_TEMP/ks.b64"
           echo "KEYSTORE_BASE64 length: $(wc -c < "$RUNNER_TEMP/ks.b64") (expected 3488)"
           base64 -d "$RUNNER_TEMP/ks.b64" > "$RUNNER_TEMP/hamsa-release.jks"
 
