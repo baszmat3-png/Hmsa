@@ -150,6 +150,28 @@ const validPhoto = v => typeof v === 'string' && v.length <= 140000 && /^data:im
 function maskPhone(p) { p = String(p).replace(/\D/g, '').replace(/^964/, '').replace(/^0/, ''); return p.length === 10 ? `+964 ${p.slice(0, 3)} ••• ••${p.slice(8)}` : '••••'; }
 function maskIp(ip) { if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) { const a = ip.split('.'); return `${a[0]}.${a[1]}.•••.••`; } const g = String(ip).split(':'); return g.slice(0, 2).join(':') + ':••••:••••'; }
 
+/* ---------- إشعارات FCM (HTTP v1) بمفتاح الخدمة من متغيّر البيئة ---------- */
+let fcmAuth = null;
+async function fcmToken() {
+  if (fcmAuth && fcmAuth.exp > Date.now() + 60e3) return fcmAuth;
+  const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT), t = Math.floor(Date.now() / 1000), b = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const h = b({ alg: 'RS256', typ: 'JWT' }) + '.' + b({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: t, exp: t + 3600 });
+  const sig = crypto.createSign('RSA-SHA256').update(h).sign(sa.private_key, 'base64url');
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer') + '&assertion=' + h + '.' + sig, signal: AbortSignal.timeout(10000) });
+  const j = await r.json(); if (!j.access_token) throw new Error('fcm auth failed');
+  return (fcmAuth = { tok: j.access_token, exp: Date.now() + j.expires_in * 1000, pid: sa.project_id });
+}
+async function pushTo(u, title, body) {
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT || !(u.push || []).length) return 0;
+  let a; try { a = await fcmToken(); } catch (e) { console.error('fcm:', e.message); return 0; }
+  let n = 0;
+  for (const t of [...u.push]) {
+    const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.pid}/messages:send`, { method: 'POST', headers: { authorization: 'Bearer ' + a.tok, 'content-type': 'application/json' }, body: JSON.stringify({ message: { token: t, data: { title, body }, webpush: { headers: { Urgency: 'high' } } } }), signal: AbortSignal.timeout(10000) }).catch(() => null);
+    if (r && r.ok) n++; else if (r && r.status === 404) u.push = u.push.filter(x => x !== t);
+  }
+  save(); return n;
+}
+
 /* ---------- لوحة التحكم ---------- */
 const adminSess = new Map();
 const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -273,6 +295,17 @@ async function handleApi(req, res, url, body) {
     const u = authUser(req), id = body.id === null ? null : String(body.id || '');
     if (id !== null && !/^[A-Za-z0-9_-]{16,512}$/.test(id)) throw httpErr(400, 'مفتاح غير صالح');
     u.pk = id; logChange(u, 'security', '', id ? 'إنشاء مفتاح مرور' : 'حذف مفتاح المرور', c); save(); return send({ user: pubUser(u) });
+  }
+  if (p === '/api/me/push' && m === 'POST') {
+    const u = authUser(req), t = String(body.token || ''); if (!/^[A-Za-z0-9_:-]{50,500}$/.test(t)) throw httpErr(400, 'رمز غير صالح');
+    u.push = (u.push || []).filter(x => x !== t); if (body.on !== false) u.push.unshift(t); u.push.length = Math.min(u.push.length, 5); save(); return send({ ok: true });
+  }
+  if (p === '/api/me/push/test' && m === 'POST') {
+    const u = authUser(req); if (!process.env.FIREBASE_SERVICE_ACCOUNT) throw httpErr(503, 'خدمة الإشعارات غير مفعّلة على الخادم');
+    if (!limit('pt:' + u.id, 5, 600e3)) throw httpErr(429, 'محاولات كثيرة، حاول لاحقاً');
+    if (!(u.push || []).length) throw httpErr(400, 'فعّل إشعارات هذا الجهاز أولاً');
+    if (!await pushTo(u, 'همسة', 'هذا إشعار تجريبي ✅')) throw httpErr(502, 'تعذّر إرسال الإشعار');
+    return send({ ok: true });
   }
   if (p === '/api/me/sessions' && m === 'GET') {
     const u = authUser(req), ch = curTh(req), ttl = ((u.prefs || {}).sessTtl || 0) * 86400e3;

@@ -270,10 +270,43 @@ function xLockAfter() {
 if (S.lock && window.crypto && crypto.subtle) xLockShow('unlock');
 
 /* ===== ربط الصفحات ===== */
-const XP = { folders: xFolders, fedit: xFedit, storage: xStorage, netuse: xNetuse, autodel: xAutodel, lock: xLockPage };
+
+/* ===== إشعارات الويب (Firebase Cloud Messaging) ===== */
+const XFB = { apiKey: 'AIzaSyChVk7i6GslBRw-ubc5qwvYekhj-t1fGQY', authDomain: 'hamsa-cf89a.firebaseapp.com', projectId: 'hamsa-cf89a', storageBucket: 'hamsa-cf89a.firebasestorage.app', messagingSenderId: '876905313955', appId: '1:876905313955:web:1a164b765f09d6eb5c7116' };
+const XVAPID = 'BKoVR7KrKP4aOJr8_kR-NzZmb1tDQuTu-michkveaYX_L3VbiDnPuqQjc39LDgfJ35YmaCPS6E6fc6ejpYarRsY';
+const xScr = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => no(new Error('load')); document.head.appendChild(s); });
+async function xFcm() {
+  if (!('serviceWorker' in navigator) || !('Notification' in window)) throw new Error('unsupported');
+  if (!window.firebase) { const b = 'https://www.gstatic.com/firebasejs/10.12.2/'; await xScr(b + 'firebase-app-compat.js'); await xScr(b + 'firebase-messaging-compat.js'); }
+  if (!firebase.apps.length) firebase.initializeApp(XFB);
+  const reg = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
+  return firebase.messaging().getToken({ vapidKey: XVAPID, serviceWorkerRegistration: reg });
+}
+async function xPushOn() {
+  if (BUSY) return; BUSY = 1;
+  try {
+    if (!('Notification' in window)) throw new Error('unsupported');
+    if (await Notification.requestPermission() != 'granted') { BUSY = 0; return toast('الإشعارات غير مسموحة، فعّلها من إعدادات المتصفح'); }
+    const t = await xFcm(); if (!t) throw new Error('notoken');
+    await api('/me/push', { b: { token: t } }); S.pushTk = t; save(); BUSY = 0; toast('تم تفعيل الإشعارات'); route();
+  } catch (e) { BUSY = 0; toast(e && e.m ? e.m : 'تعذّر تفعيل الإشعارات على هذا الجهاز'); }
+}
+async function xPushOff() {
+  try { if (S.pushTk) await api('/me/push', { b: { token: S.pushTk, on: false } }); S.pushTk = ''; save(); toast('تم إيقاف الإشعارات'); route(); } catch (e) { er(e); }
+}
+async function xPushTest() { try { await api('/me/push/test', { b: {} }); toast('أُرسل الإشعار، سيصلك خلال ثوانٍ'); } catch (e) { er(e); } }
+const xPushState = () => ('Notification' in window && Notification.permission == 'granted' && S.pushTk) ? 1 : 0;
+function xPush() {
+  const on = xPushState();
+  return xPage('إشعارات هذا الجهاز', `<div class="grp" style="text-align:center;padding:22px"><div style="color:var(--p)">${I('horn', 64)}</div><p style="margin:12px 0 0;line-height:1.8">${on ? 'إشعارات هذا الجهاز مفعّلة.' : 'فعّل الإشعارات ليصلك تنبيه حتى عندما يكون التطبيق مغلقاً.'}</p></div>
+<div class="grp">${on ? `<button class="row" style="color:var(--p)" onclick="xPushTest()"><span class="x">إرسال إشعار تجريبي</span></button><button class="row dg" onclick="xPushOff()"><span class="x">إيقاف إشعارات هذا الجهاز</span></button>` : `<button class="row" style="color:var(--p)" onclick="xPushOn()"><span class="x">تفعيل الإشعارات</span></button>`}</div>`);
+}
+const XP = { folders: xFolders, fedit: xFedit, storage: xStorage, netuse: xNetuse, autodel: xAutodel, push: xPush, lock: xLockPage };
 const _page = page;
 page = function (k) { if (XP[k]) return XP[k](); if (typeof xPrep == 'function') xPrep(k); return _page(k); };
 function xPrep(k) {
+  if (k == 'notif' && !PG.notif[1][0].xp) PG.notif[1].unshift({ h: 'إشعارات الجهاز', xp: 1, r: [{ i: 'horn', t: 'إشعارات هذا الجهاز', v: '', go: 's/push' }] });
+  if (k == 'notif') PG.notif[1][0].r[0].v = xPushState() ? 'مفعّلة' : 'معطّلة';
   if (k == 'data') PG.data[1][0].r = [{ t: 'استخدام التخزين', v: S.stz || '', go: 's/storage' }, { t: 'استهلاك البيانات', v: S.net ? xSize(S.net.all[0] + S.net.all[1]) : '', go: 's/netuse' }];
   if (k == 'priv') {
     const sec = PG.priv[1][0].r;
