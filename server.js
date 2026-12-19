@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -459,6 +460,12 @@ http.createServer((req, res) => {
     const h = { 'content-type': f[1], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'permissions-policy': PERMS };
     if (f[0].endsWith('.html')) h['accept-ch'] = 'Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version';
     if (f[0].startsWith('admin')) { h['x-robots-tag'] = 'noindex'; h['cache-control'] = 'no-store'; h['x-frame-options'] = 'DENY'; }
+    if (!f[0].startsWith('admin')) {
+      h.etag = '"' + crypto.createHash('md5').update(d).digest('hex') + '"';
+      if (req.headers['if-none-match'] === h.etag) { res.writeHead(304, h); return res.end(); }
+    }
+    h.vary = 'accept-encoding';
+    if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { d = zlib.gzipSync(d); h['content-encoding'] = 'gzip'; }
     res.writeHead(200, h); res.end(d);
   });
 }).listen(PORT, '0.0.0.0', () => console.log('hamsa on', PORT));
