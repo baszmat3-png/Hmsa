@@ -1,2 +1,6 @@
 node_modules
 data
+Hamsa.apk
+Hamsa.aab
+*.apk
+*.aab

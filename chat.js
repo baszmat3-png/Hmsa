@@ -5,6 +5,7 @@ const xMsg = (id, i) => (M[id] || [])[i];
 function xView(url, kind, name) {
   closeMn(); const o = document.createElement('div'); o.id = 'vw'; o.className = 'vw';
   o.innerHTML = `<div class="vbar"><button type="button" class="ib" aria-label="إغلاق" onclick="xViewClose()">${I('x', 24)}</button><button type="button" class="ib" aria-label="حفظ" onclick="xDl('${url}','${esc(name || '')}')">${I('dl', 24)}</button></div>${kind == 'v' ? `<video src="${url}" controls autoplay playsinline></video>` : `<img src="${url}" alt="">`}`;
+  if (kind != 'v') { let lt = 0; o.onclick = e => { if (e.target.closest('.vbar')) return; const n = Date.now(); if (n - lt < 350) xViewClose(); lt = n; }; }
   $('#app').appendChild(o);
 }
 function xViewClose() { const o = $('#vw'); if (o) { const v = o.querySelector('video'); v && v.pause(); o.remove(); } }

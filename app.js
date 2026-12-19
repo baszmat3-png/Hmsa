@@ -211,7 +211,7 @@ const mtext=m=>m.x||(m.im||m.img?'📷 صورة':m.vo?'🎙️ رسالة صوت
 function bindMsgs(m){const h=e=>{const el=e.target.closest('.m[data-i]');if(!el||e.target.closest('button,a,input'))return;e.preventDefault();msgMenu(R.split('/')[1],+el.dataset.i,el)};m.onclick=h;m.oncontextmenu=h}
 function closeMn(){const o=$('#mn');o&&o.remove()}
 function msgMenu(id,i,el){closeMn();const m=(M[id]||[])[i];if(!m)return;const A=$('#app').getBoundingClientRect(),r=el.getBoundingClientRect(),pinned=S.pin[id]==mtext(m);
-const w=document.createElement('div');w.id='mn';w.className='mn';w.onclick=e=>{if(e.target==w)closeMn()};
+const w=document.createElement('div');w.id='mn';w.className='mn';w.onclick=e=>{if(!e.target.closest('.rb2,.mcard'))closeMn()};
 const act=[['reply','رد','rp'],['cp','نسخ','cp'],['fwd','تحويل','fw'],['pin',pinned?'إلغاء التثبيت':'تثبيت','pn'],['trash','حذف','dl']];
 w.innerHTML=`<div class="mg" style="align-items:${m.out?'flex-start':'flex-end'}"><div class="rb2" id="rb2"><div class="r1">${RE.map(e=>`<button type="button" class="${m.my==e?'on':''}" onclick="react('${id}',${i},'${e}')">${e}</button>`).join('')}<button type="button" class="xp" onclick="$('#rb2').classList.toggle('ex')" aria-label="المزيد">${I('dn',20)}</button></div><div class="r2">${RX.map(e=>`<button type="button" onclick="react('${id}',${i},'${e}')">${e}</button>`).join('')}</div></div><div id="mc"></div><div class="mcard">${act.map(a=>`<button type="button" class="${a[2]=='dl'?'dg':''}" onclick="mAct('${id}',${i},'${a[2]}')">${I(a[0],22)}<span>${a[1]}</span></button>`).join('')}</div></div>`;
 const cl=el.cloneNode(true);cl.removeAttribute('data-i');w.querySelector('#mc').replaceWith(cl);$('#app').appendChild(w);
