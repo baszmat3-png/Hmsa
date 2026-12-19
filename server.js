@@ -294,6 +294,11 @@ async function handleApi(req, res, url, body) {
     tmp2fa.delete(String(body.tmp)); const token = issue(u, c); save();
     return send({ token, isNew: false, user: pubUser(u) });
   }
+  if (p === '/api/users/lookup' && m === 'GET') {
+    authUser(req); const t = db.users.find(x => x.profileDone && x.status !== 'banned' && x.username === String(url.searchParams.get('username') || '').toLowerCase());
+    if (!t) throw httpErr(404, 'لم يتم العثور على المستخدم');
+    const pr = t.prefs || {}; return send({ name: t.name, username: t.username, bio: (pr.bio || 'all') == 'all' ? t.bio || '' : '', photo: (pr.pp || 'all') == 'all' ? t.photo || '' : '' });
+  }
   if (p === '/api/me/prefs' && m === 'PATCH') { const u = authUser(req); u.prefs = sanitizePrefs(body, u.prefs || {}); save(); return send({ user: pubUser(u) }); }
   if (p === '/api/me/2fa' && m === 'POST') {
     const u = authUser(req), pw = String(body.password || '');
@@ -418,7 +423,7 @@ async function handleApi(req, res, url, body) {
 
 /* ---------- HTTP ---------- */
 function json(res, s, o) { const b = JSON.stringify(o); res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(b); }
-const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
+const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/chat.js': ['chat.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
 const PERMS = 'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)';
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');

@@ -301,7 +301,110 @@ function xPush() {
   return xPage('إشعارات هذا الجهاز', `<div class="grp" style="text-align:center;padding:22px"><div style="color:var(--p)">${I('horn', 64)}</div><p style="margin:12px 0 0;line-height:1.8">${on ? 'إشعارات هذا الجهاز مفعّلة.' : 'فعّل الإشعارات ليصلك تنبيه حتى عندما يكون التطبيق مغلقاً.'}</p></div>
 <div class="grp">${on ? `<button class="row" style="color:var(--p)" onclick="xPushTest()"><span class="x">إرسال إشعار تجريبي</span></button><button class="row dg" onclick="xPushOff()"><span class="x">إيقاف إشعارات هذا الجهاز</span></button>` : `<button class="row" style="color:var(--p)" onclick="xPushOn()"><span class="x">تفعيل الإشعارات</span></button>`}</div>`);
 }
-const XP = { folders: xFolders, fedit: xFedit, storage: xStorage, netuse: xNetuse, autodel: xAutodel, push: xPush, lock: xLockPage };
+
+/* ===== رمز QR (بايت، تصحيح M، الإصدارات 1–10) ===== */
+function xQR(text) {
+  const data = [...new TextEncoder().encode(text)], DC = [16, 28, 44, 64, 86, 108, 124, 154, 182, 216], EC = [10, 16, 26, 18, 24, 16, 18, 22, 22, 26], NB = [1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+  const AL = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+  let v = 0; while (v < 10 && 12 + (v < 9 ? 0 : 8) + 8 * data.length > 8 * DC[v]) v++;
+  if (v >= 10) return null;
+  const bits = [], put = (n, l) => { for (let i = l - 1; i >= 0; i--) bits.push((n >> i) & 1); };
+  put(4, 4); put(data.length, v < 9 ? 8 : 16); data.forEach(b => put(b, 8));
+  put(0, Math.min(4, 8 * DC[v] - bits.length)); while (bits.length % 8) bits.push(0);
+  const cw = []; for (let i = 0; i < bits.length; i += 8) cw.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+  for (let p = 0xEC; cw.length < DC[v]; p ^= 0xEC ^ 0x11) cw.push(p);
+  const ex = [1], lg = []; for (let i = 0, x = 1; i < 255; i++) { ex[i] = x; lg[x] = i; x <<= 1; if (x > 255) x ^= 0x11D; }
+  const mul = (a, b) => a && b ? ex[(lg[a] + lg[b]) % 255] : 0, ec = EC[v];
+  let g = [1]; for (let i = 0; i < ec; i++) { const n = new Array(g.length + 1).fill(0); g.forEach((c, j) => { n[j] ^= c; n[j + 1] ^= mul(c, ex[i]); }); g = n; }
+  const nb = NB[v], sl = Math.floor(DC[v] / nb), nl = DC[v] % nb, blocks = [], ecs = []; let pos = 0;
+  for (let i = 0; i < nb; i++) {
+    const d = cw.slice(pos, pos += sl + (i >= nb - nl ? 1 : 0)), r = new Array(ec).fill(0);
+    d.forEach(b => { const f = b ^ r.shift(); r.push(0); g.slice(1).forEach((c, j) => r[j] ^= mul(c, f)); });
+    blocks.push(d); ecs.push(r);
+  }
+  const fin = []; for (let i = 0; i <= sl; i++) blocks.forEach(b => i < b.length && fin.push(b[i])); for (let i = 0; i < ec; i++) ecs.forEach(r => fin.push(r[i]));
+  const fb = []; fin.forEach(b => put2(b)); function put2(n) { for (let i = 7; i >= 0; i--) fb.push((n >> i) & 1); }
+  const N = 21 + 4 * v, M = Array.from({ length: N }, () => new Array(N).fill(0)), F = Array.from({ length: N }, () => new Array(N).fill(0));
+  const set = (x, y, d) => { if (x >= 0 && y >= 0 && x < N && y < N) { M[y][x] = d ? 1 : 0; F[y][x] = 1; } };
+  for (let i = 0; i < N; i++) { set(6, i, i % 2 == 0); set(i, 6, i % 2 == 0); }
+  [[3, 3], [N - 4, 3], [3, N - 4]].forEach(([cx, cy]) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const d = Math.max(Math.abs(dx), Math.abs(dy)); set(cx + dx, cy + dy, d != 4 && d != 2); } });
+  const al = AL[v]; al.forEach((ax, i) => al.forEach((ay, j) => { if ((i == 0 && j == 0) || (i == 0 && j == al.length - 1) || (i == al.length - 1 && j == 0)) return; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) != 1); }));
+  const fmt = mk => { const d = mk; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >> 9) * 0x537); const b = ((d << 10) | r) ^ 0x5412, bt = i => (b >> i) & 1;
+    for (let i = 0; i <= 5; i++) set(8, i, bt(i)); set(8, 7, bt(6)); set(8, 8, bt(7)); set(7, 8, bt(8)); for (let i = 9; i < 15; i++) set(14 - i, 8, bt(i));
+    for (let i = 0; i < 8; i++) set(N - 1 - i, 8, bt(i)); for (let i = 8; i < 15; i++) set(8, N - 15 + i, bt(i)); set(8, N - 8, 1); };
+  fmt(0);
+  if (v >= 6) { const ver = v + 1; let r = ver; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >> 11) * 0x1F25); const b = (ver << 12) | r; for (let i = 0; i < 18; i++) { const d = (b >> i) & 1, a = N - 11 + i % 3, c2 = Math.floor(i / 3); set(a, c2, d); set(c2, a, d); } }
+  let k = 0; const dm = Array.from({ length: N }, () => new Array(N).fill(0));
+  for (let x = N - 1, up = 1; x > 0; x -= 2, up ^= 1) { if (x == 6) x--; for (let i = 0; i < N; i++) { const y = up ? N - 1 - i : i; for (let c2 = 0; c2 < 2; c2++) { const xx = x - c2; if (!F[y][xx]) { dm[y][xx] = k < fb.length ? fb[k] : 0; k++; } } } }
+  const MK = [(x, y) => (x + y) % 2 == 0, (x, y) => y % 2 == 0, (x, y) => x % 3 == 0, (x, y) => (x + y) % 3 == 0, (x, y) => (Math.floor(y / 2) + Math.floor(x / 3)) % 2 == 0, (x, y) => x * y % 2 + x * y % 3 == 0, (x, y) => (x * y % 2 + x * y % 3) % 2 == 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 == 0];
+  const pen = m => { let p = 0; for (let t = 0; t < 2; t++) for (let a = 0; a < N; a++) { let run = 1; for (let b = 1; b < N; b++) { const cur = t ? m[b][a] : m[a][b], prev = t ? m[b - 1][a] : m[a][b - 1]; if (cur == prev) { run++; if (run == 5) p += 3; else if (run > 5) p++; } else run = 1; } }
+    for (let y = 0; y < N - 1; y++) for (let x = 0; x < N - 1; x++) if (m[y][x] == m[y][x + 1] && m[y][x] == m[y + 1][x] && m[y][x] == m[y + 1][x + 1]) p += 3;
+    let dk = 0; m.forEach(r => r.forEach(c2 => dk += c2)); return p + Math.floor(Math.abs(dk * 20 - N * N * 10) / (N * N)) * 10; };
+  let best = null, bp = 1e9, bm = 0;
+  for (let mk = 0; mk < 8; mk++) { const m = M.map((r, y) => r.map((c2, x) => F[y][x] ? c2 : dm[y][x] ^ (MK[mk](x, y) ? 1 : 0))), p = pen(m); if (p < bp) { bp = p; best = m; bm = mk; } }
+  best.forEach((r, y) => r.forEach((c2, x) => { M[y][x] = c2; })); fmt(bm);
+  return M;
+}
+function xQrSvg(text, px) {
+  const m = xQR(text); if (!m) return '';
+  const n = m.length, d = m.map((r, y) => r.map((c, x) => c ? `M${x + 4} ${y + 4}h1v1h-1z` : '').join('')).join('');
+  return `<svg viewBox="0 0 ${n + 8} ${n + 8}" width="${px}" height="${px}" shape-rendering="crispEdges" role="img" aria-label="رمز QR"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+const xLink = u => location.origin + '/#/u/' + u;
+function xMyQr() {
+  const u = S.un || '';
+  if (!u) return xPage('رمز QR', '<p class="note">أكمل ملفك الشخصي أولاً.</p>');
+  return xPage('رمز QR الخاص بك', `<div class="grp" style="text-align:center;padding:22px"><div class="qrb">${xQrSvg(xLink(u), 240)}<b dir="ltr">@${esc(u)}</b></div><p class="note" style="margin-top:12px">امسح الرمز أو افتح الرابط لعرض ملفك الشخصي على همسة.</p></div>
+<div class="grp"><button class="row" style="color:var(--p)" onclick="xCopyLink()"><span class="x">نسخ رابط الملف الشخصي</span></button><button class="row" style="color:var(--p)" onclick="xShareLink()"><span class="x">مشاركة</span></button></div>`);
+}
+async function xCopyLink() { try { await navigator.clipboard.writeText(xLink(S.un)); toast('تم نسخ الرابط'); } catch (e) { prompt('انسخ الرابط', xLink(S.un)); } }
+function xShareLink() { if (navigator.share) navigator.share({ title: 'همسة', url: xLink(S.un) }).catch(() => {}); else xCopyLink(); }
+const XPC = ['#7c5cf6', '#2f9bf0', '#22b455', '#f59e0b', '#ef4b5f', '#12b5b0', '#ec4899', '#475569'];
+function xProfMenu() {
+  sheet(`<div class="grp" style="margin:0"><button class="row" onclick="closeSh();xProfColor()"><span class="ic">${I('smile', 20)}</span><span class="x">تغيير لون الملف الشخصي</span></button><button class="row" onclick="closeSh();userSheet()"><span class="ic">${I('user', 20)}</span><span class="x">تغيير اسم المستخدم</span></button><button class="row" onclick="closeSh();xCopyLink()"><span class="ic">${I('link', 20)}</span><span class="x">نسخ رابط الملف الشخصي</span></button></div>`);
+}
+function xProfColor() {
+  sheet(`<h3 style="margin:8px 0">لون الملف الشخصي</h3><div class="swt">${XPC.map(c => `<button type="button" aria-label="${c}" style="background:${c}" onclick="S.pc='${c}';save();closeSh();route()"></button>`).join('')}<button type="button" class="opt2" onclick="S.pc='';save();closeSh();route()">افتراضي</button></div>`);
+}
+const _vSettings = V.settings;
+V.settings = function () {
+  let h = _vSettings.apply(this, arguments);
+  h = h.replace("onclick=\"toast('خيارات إضافية')\"", 'onclick="xProfMenu()"').replace("onclick=\"toast('رمز QR الخاص بك')\"", "onclick=\"go('s/myqr')\"");
+  if (S.pc) h = h.replace('<div class="prof"', `<div class="prof pc" style="background:${S.pc}"`);
+  return h;
+};
+/* ===== ملف مستخدم آخر عبر الرابط #/u/اسم ===== */
+V.u = function (n) {
+  n = String(n || '').toLowerCase(); setTimeout(() => xUFill(n), 0);
+  return `<div class="hd">${bk()}<h1 style="font-size:22px">@${esc(n)}</h1></div><div class="body" id="set"><div id="upf" class="note">جارٍ التحميل…</div></div>`;
+};
+async function xUFill(n) {
+  const e = $('#upf'); if (!e) return;
+  if (!S.tk) { e.textContent = 'سجّل الدخول لعرض هذا الملف الشخصي.'; return; }
+  try {
+    const j = await api('/users/lookup?username=' + encodeURIComponent(n));
+    e.outerHTML = `<div class="grp" style="text-align:center;padding:24px"><div style="display:flex;justify-content:center">${j.photo ? `<img src="${esc(j.photo)}" alt="" style="width:96px;height:96px;border-radius:50%;object-fit:cover">` : av('#7c5cf6', j.name, 96)}</div><h2 style="margin:12px 0 4px">${esc(j.name)}</h2><div dir="ltr" style="color:var(--p)">@${esc(j.username)}</div>${j.bio ? `<p style="margin:12px 0 0;line-height:1.8">${esc(j.bio)}</p>` : ''}</div>`;
+  } catch (x) { e.textContent = (x && x.m) || 'لم يتم العثور على المستخدم'; }
+}
+/* ===== القنوات: انضمام وكتم الصوت بدل الكتابة (الكتابة للمشرفين والمالك فقط) ===== */
+const _vChat = V.chat;
+V.chat = function (id) {
+  const h = _vChat.apply(this, arguments), c = C.find(x => x.id == id);
+  if (!c || c.k != 'c' || c.adm) return h;
+  const j = (S.cj || {})[id], mu = (S.cmu || {})[id];
+  const main = j ? `<button type="button" class="mn1" onclick="xChMute('${id}')">${mu ? 'إلغاء كتم الصوت' : 'كتم الصوت'}</button>` : `<button type="button" class="mn1 jn" onclick="xChJoin('${id}')">انضمام</button>`;
+  const bar = `<div class="cbar"><button type="button" class="rb" aria-label="بحث" onclick="xChSearch()">${I('search', 22)}</button>${main}<button type="button" class="rb" aria-label="هدية" onclick="toast('الهدايا ستتوفر قريباً')">🎁</button></div>`;
+  return h.replace(/<form class="bar"[\s\S]*?<\/form>/, bar);
+};
+function xChSearch() {
+  const o = $('.chs'); if (o) return o.remove();
+  const d = document.createElement('div'); d.className = 'chs'; d.innerHTML = '<input class="in" id="chq" placeholder="بحث في القناة" style="width:100%">';
+  document.querySelector('.hd').after(d); const q = $('#chq'); q.focus();
+  q.oninput = () => { const v = q.value.trim(); document.querySelectorAll('#msgs .m[data-i]').forEach(e => { e.style.display = !v || e.textContent.includes(v) ? '' : 'none'; }); };
+}
+function xChJoin(id) { S.cj = S.cj || {}; S.cj[id] = 1; save(); toast('انضممت إلى القناة'); route(); }
+function xChMute(id) { S.cmu = S.cmu || {}; S.cmu[id] = !S.cmu[id]; save(); toast(S.cmu[id] ? 'تم كتم القناة' : 'تم إلغاء الكتم'); route(); }
+const XP = { folders: xFolders, fedit: xFedit, storage: xStorage, netuse: xNetuse, autodel: xAutodel, myqr: xMyQr, push: xPush, lock: xLockPage };
 const _page = page;
 page = function (k) { if (XP[k]) return XP[k](); if (typeof xPrep == 'function') xPrep(k); return _page(k); };
 function xPrep(k) {
@@ -317,4 +420,5 @@ function xPrep(k) {
 }
 const _route = route;
 route = function () { _route(); xStamp(); if ($('.li[data-cid]')) xSwipe(); };
+{ const h = location.hash.match(/^#\/u\/([A-Za-z0-9_]{1,32})$/); if (h) R = 'u/' + h[1].toLowerCase(); }
 route();
