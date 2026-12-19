@@ -27,6 +27,16 @@ function xChDeco(id) {
     if (g.sig && g.prof) e.insertAdjacentHTML('afterbegin', `<span class="pa">${myav(26)}</span>`);
   });
 }
+/* تشغيل تلقائي بالصوت؛ إن منع المتصفح الصوت قبل أي لمسة يبدأ صامتاً ثم يُفعَّل الصوت عند أول لمسة. فيديو واحد فقط في كل مرة */
+let xMutedFb = 0, xCur = null;
+function xPlay(v) {
+  xCur = v; document.querySelectorAll('#msgs video').forEach(o => { if (o !== v) o.pause(); });
+  v.muted = false;
+  v.play().catch(() => {
+    if (xCur !== v) return; v.muted = true; v.play().catch(() => {});
+    if (!xMutedFb) { xMutedFb = 1; document.addEventListener('pointerup', () => { xMutedFb = 0; document.querySelectorAll('#msgs video').forEach(o => { if (!o.paused) { o.muted = false; o.play().catch(() => {}); } }); }, { once: true }); }
+  });
+}
 bindMsgs = function (m) {
   let t, sx, sy, fired = 0;
   const el = e => { const x = e.target.closest('.m[data-i]'); return x && !e.target.closest('button,a,input,.pb') ? x : null; };
@@ -38,7 +48,7 @@ bindMsgs = function (m) {
   m.onclick = e => { if (fired) { fired = 0; e.preventDefault(); return; } const x = el(e); if (x) xOpenMsg(xId(), +x.dataset.i); };
   xChDeco(xId());
   if (S.autoplay !== false && 'IntersectionObserver' in window) {
-    const io = new IntersectionObserver(es => es.forEach(en => { const v = en.target; if (en.isIntersecting) v.play().catch(() => {}); else v.pause(); }), { threshold: .6 });
+    const io = new IntersectionObserver(es => es.forEach(en => { const v = en.target; if (en.isIntersecting) xPlay(v); else v.pause(); }), { threshold: .6 });
     m.querySelectorAll('video[data-auto]').forEach(v => io.observe(v));
   }
 };
