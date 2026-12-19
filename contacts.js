@@ -1,0 +1,58 @@
+/* همسة: جهات الاتصال (أذونات الهاتف) + إشعارات انضمام الأصدقاء — يُحمَّل بعد security.js */
+/* الخصوصية: تُحوَّل الأرقام إلى بصمات SHA-256 على الجهاز، ويرسل التطبيق البصمات فقط. أسماء جهات الاتصال تبقى على الجهاز. */
+const CX={m:[],loaded:false,busy:0,q:''};
+const ctNat=raw=>{let d=String(raw||'').replace(/[^\d+]/g,'');if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('07'))d='964'+d.slice(1);else if(/^7\d{9}$/.test(d))d='964'+d;
+ if(d.startsWith('9640'))d='964'+d.slice(4);return /^9647\d{9}$/.test(d)?d.slice(3):''};
+const ctHash=async n=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hamsa-ph:'+n));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+const ctSupported=()=>'contacts' in navigator&&'ContactsManager' in window;
+const ctBook=()=>S.pb||[];
+const ctName=h=>{const e=ctBook().find(x=>x.h==h);return e?e.n:''};
+const ctPhoto={};
+
+async function ctPick(add){
+ if(!ctSupported())return toast('متصفحك لا يدعم قراءة جهات الاتصال. استخدم Chrome على أندرويد أو أضف الأرقام يدوياً.');
+ try{const sel=await navigator.contacts.select(['name','tel'],{multiple:true});if(!sel.length)return;
+  CX.busy=1;route();const book=add?[...ctBook()]:[];const seen=new Set(book.map(x=>x.h));
+  for(const c of sel){const nm=((c.name||[])[0]||'').trim()||'بدون اسم';for(const t of (c.tel||[])){const n=ctNat(t);if(!n)continue;const h=await ctHash(n);if(seen.has(h))continue;seen.add(h);book.push({n:nm,h,p:'+964 '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6)})}}
+  S.pb=book.slice(0,1500);S.cperm=1;save();await ctSync();
+ }catch(e){CX.busy=0;if(e&&e.name=='SecurityError')return toast('يجب الضغط على الزر مباشرة للسماح بالوصول');if(e&&e.name=='AbortError'||e&&e.name=='NotAllowedError')return route();er({m:'تعذّر قراءة جهات الاتصال'})}
+}
+async function ctAddManual(){const v=($('#cm')||{}).value||'',n=ctNat(v);if(!n)return toast('أدخل رقماً عراقياً صحيحاً مثل 7701234567');const h=await ctHash(n);const nm=(($('#cn')||{}).value||'').trim()||'بدون اسم';
+ const book=ctBook().filter(x=>x.h!=h);book.push({n:nm,h,p:'+964 '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6)});S.pb=book;S.cperm=1;save();CX.busy=1;route();await ctSync()}
+async function ctSync(){try{const j=await api('/me/contacts',{b:{hashes:ctBook().map(x=>x.h)}});CX.m=j.matches;CX.loaded=true;S.cnt=j.matches.length;save()}catch(e){er(e)}CX.busy=0;route()}
+async function ctLoad(){if(CX.busy||!S.tk)return;CX.busy=1;try{const j=await api('/me/contacts');CX.m=j.matches;CX.loaded=true}catch(e){CX.loaded=true}CX.busy=0;if(R=='contacts')route()}
+async function ctForget(){dlg(`<h3>إيقاف مزامنة جهات الاتصال؟</h3><p class="note" style="padding:4px 0 8px">سنحذف قائمة جهات اتصالك من الخادم ومن هذا الجهاز.</p><div class="dbt"><button type="button" onclick="closeDlg()">إلغاء</button><button type="button" style="color:var(--red)" onclick="ctForget2()">إيقاف وحذف</button></div>`)}
+async function ctForget2(){closeDlg();try{await api('/me/contacts',{m:'DELETE'})}catch(e){}S.pb=[];S.cperm=0;CX.m=[];save();route();toast('تم حذف جهات الاتصال')}
+async function ctPhotoLoad(id){if(id in ctPhoto)return;ctPhoto[id]='';try{const j=await api('/me/contacts/photo?id='+encodeURIComponent(id));ctPhoto[id]=j.photo||'';if(ctPhoto[id]&&R=='contacts'){document.querySelectorAll(`[data-ph="${id}"]`).forEach(e=>e.innerHTML=`<img class="av" src="${ctPhoto[id]}" alt="" style="width:52px;height:52px;object-fit:cover">`)}}catch(e){}}
+const ctAv=(m,nm)=>{const ph=ctPhoto[m.id];if(m.hp&&ph===undefined)setTimeout(()=>ctPhotoLoad(m.id),0);return `<span data-ph="${m.id}">${ph?`<img class="av" src="${ph}" alt="" style="width:52px;height:52px;object-fit:cover">`:av('#6c4df6',nm||'؟',52)}</span>`};
+
+V.contacts=()=>{if(!CX.loaded&&!CX.busy&&S.tk)ctLoad();
+ const q=(CX.q||'').trim(),has=S.cperm&&ctBook().length,reg=CX.m.map(m=>({...m,nm:ctName(m.h)||m.name})),regH=new Set(CX.m.map(m=>m.h)),rest=ctBook().filter(x=>!regH.has(x.h));
+ const f=a=>q?a.filter(x=>((x.nm||x.n||'')+(x.username||'')+(x.p||'')).includes(q)):a;
+ const joins=(S.nf||[]).filter(n=>!n.seen);
+ return `<div class="hd"><h1 style="font-size:28px">جهات الاتصال</h1>${has?`<button class="ib" onclick="ctMenu()" aria-label="خيارات">⋮</button>`:''}</div><div class="body" id="ctb">
+ ${CX.busy?'<div class="empty">جارٍ المزامنة…</div>':''}
+ ${joins.length?`<div class="grp"><h3>انضموا حديثاً</h3>${joins.map(n=>`<div class="row"><span class="ic" style="background:#22b455;color:#fff">${I('user',20)}</span><span class="x"><b>${esc(ctName(n.h)||n.name)}</b><small>انضم إلى همسة</small></span><button type="button" class="kb" style="font-size:14px;width:auto;padding:0 8px;color:var(--p)" onclick="nfRead('${n.id}')">تم</button></div>`).join('')}</div>`:''}
+ ${has?`<input class="in" id="cq" placeholder="بحث في جهات الاتصال" value="${esc(q)}" oninput="CX.q=this.value;ctFilterDraw()" style="margin:10px 14px;width:calc(100% - 28px)">`:''}
+ ${has?'':`<div class="grp" style="padding:22px 18px;text-align:center"><div style="font-size:64px;line-height:1.1">📇</div><h3 style="margin:10px 0 6px;font-size:19px">اعثر على أصدقائك</h3><p class="note" style="margin-bottom:14px">اسمح لهمسة بالوصول إلى جهات اتصال هاتفك لنُظهر لك من هم على التطبيق، ونُعلمك عندما ينضم أحدهم.</p><button type="button" class="btn" onclick="ctPick(0)">السماح بالوصول لجهات الاتصال</button><p class="note" style="margin-top:12px;font-size:13px">يتم تحويل الأرقام إلى بصمات مشفّرة على جهازك قبل الإرسال، وتبقى أسماء جهات اتصالك على جهازك.${ctSupported()?'':' <b>هذا المتصفح لا يدعم قراءة الجهات تلقائياً، يمكنك إضافة الأرقام يدوياً أدناه.</b>'}</p></div>
+ <div class="grp"><h3>إضافة رقم يدوياً</h3><div style="padding:8px 14px"><input class="in" id="cn" placeholder="الاسم" style="margin-bottom:8px"><input class="in" id="cm" inputmode="tel" dir="ltr" placeholder="07XX XXX XXXX" style="margin-bottom:8px"><button type="button" class="btn s" onclick="ctAddManual()">إضافة والبحث</button></div></div>`}
+ ${has?`<div id="ctl">${ctList(f(reg),f(rest))}</div>`:''}
+ </div>${tabs('contacts')}`};
+function ctList(reg,rest){return `<div class="grp"><h3>جهات اتصالك على همسة (${reg.length})</h3>${reg.map(m=>`<button type="button" class="row" onclick="ctOpen('${m.id}')">${ctAv(m,m.nm)}<span class="x"><b>${esc(m.nm)}</b><small>@${esc(m.username)}${m.nm!=m.name?' · '+esc(m.name):''}</small></span></button>`).join('')||'<div class="empty">لا أحد من جهات اتصالك على همسة بعد</div>'}</div>
+<div class="grp"><h3>ادعُ أصدقاءك (${rest.length})</h3>${rest.slice(0,200).map(x=>`<div class="row">${av('#8a8fa3',x.n,46)}<span class="x"><b>${esc(x.n)}</b><small dir="ltr" style="text-align:start">${esc(x.p)}</small></span><button type="button" class="kb" style="font-size:14px;width:auto;padding:0 10px;color:var(--p);font-weight:700" onclick="ctInvite('${x.h}')">دعوة</button></div>`).join('')||'<div class="empty">—</div>'}</div>`}
+function ctFilterDraw(){const q=(CX.q||'').trim(),reg=CX.m.map(m=>({...m,nm:ctName(m.h)||m.name})),regH=new Set(CX.m.map(m=>m.h)),rest=ctBook().filter(x=>!regH.has(x.h)),f=a=>q?a.filter(x=>((x.nm||x.n||'')+(x.username||'')+(x.p||'')).includes(q)):a;const o=$('#ctl');o&&(o.innerHTML=ctList(f(reg),f(rest)))}
+function ctMenu(){sheet(`<div class="cl"><button type="button" onclick="closeSh();ctPick(1)">إضافة جهات من الهاتف</button><button type="button" onclick="closeSh();ctPick(0)">استبدال القائمة بجهات جديدة</button><button type="button" onclick="closeSh();CX.busy=1;route();ctSync()">تحديث</button><button type="button" style="color:var(--red)" onclick="closeSh();ctForget()">إيقاف المزامنة وحذف الجهات</button></div>`)}
+function ctOpen(id){const m=CX.m.find(x=>x.id==id);if(!m)return;const nm=ctName(m.h)||m.name;sheet(`<div style="padding:8px 20px 18px;text-align:center">${ctAv(m,nm).replace(/52/g,'84')}<h3 style="margin:10px 0 2px">${esc(nm)}</h3><p class="note">@${esc(m.username)}</p><p class="note" style="margin:10px 0">على همسة. ستتوفر المراسلة المباشرة مع المستخدمين الحقيقيين قريباً.</p><button type="button" class="btn" onclick="closeSh()">حسناً</button></div>`)}
+function ctInvite(h){const e=ctBook().find(x=>x.h==h);const t='انضم إليّ على همسة، تطبيق المحادثات: '+location.origin;if(navigator.share)navigator.share({title:'همسة',text:t}).catch(()=>{});else{try{navigator.clipboard.writeText(t)}catch(x){}toast('نُسخ رابط الدعوة')}}
+
+/* ---- إشعارات الانضمام ---- */
+async function nfPoll(first){if(!S.tk||!LS.get('hamsa_in'))return;try{const j=await api('/me/notifs'),old=new Set((S.nf||[]).map(n=>n.id));S.nf=j.notifs;save();
+ const fresh=j.notifs.filter(n=>!n.seen&&!old.has(n.id));
+ if(fresh.length){fresh.forEach(n=>{const nm=ctName(n.h)||n.name;toast('🎉 انضم '+nm+' إلى همسة');nfOS(nm)});CX.loaded=false;if(R=='contacts'||R=='chats')route()}
+ else if(first&&R=='chats')route();if(R=='contacts'&&CX.loaded===false)ctLoad()}catch(e){}}
+function nfOS(nm){try{if(window.Notification&&Notification.permission=='granted'&&document.hidden&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('انضم '+nm+' إلى همسة',{body:'أحد جهات اتصالك صار على همسة',icon:'/icons/icon-192.png',badge:'/icons/favicon-32.png',tag:'join'}))}catch(e){}}
+async function nfRead(id){try{await api('/me/notifs/read',{b:id?{id}:{all:true}});(S.nf||[]).forEach(n=>{if(!id||n.id==id)n.seen=true});save();route()}catch(e){er(e)}}
+/* شريط انضمام الأصدقاء أعلى قائمة المحادثات */
+const _rtc=route;route=function(){_rtc();try{if(R!='chats')return;const j=(S.nf||[]).filter(n=>!n.seen);if(!j.length)return;const b=document.querySelector('.body');if(!b||b.querySelector('.jb'))return;
+ const nm=j.slice(0,2).map(n=>ctName(n.h)||n.name).join(' و');const d=document.createElement('div');d.className='jb';d.innerHTML=`<span style="font-size:26px">🎉</span><span class="x"><b>${esc(nm)}${j.length>2?' و'+(j.length-2)+' آخرين':''}</b><small>انضم${j.length>1?'وا':''} إلى همسة من جهات اتصالك</small></span><button type="button" onclick="go('contacts')">عرض</button>`;b.prepend(d)}catch(e){}};
+setTimeout(()=>nfPoll(1),1500);setInterval(()=>nfPoll(0),45000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)nfPoll(0)});

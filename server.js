@@ -161,6 +161,27 @@ async function fcmToken() {
   const j = await r.json(); if (!j.access_token) throw new Error('fcm auth failed');
   return (fcmAuth = { tok: j.access_token, exp: Date.now() + j.expires_in * 1000, pid: sa.project_id });
 }
+/* ---------- جهات الاتصال: المطابقة بالبصمات فقط (لا تُخزَّن أرقام غير المسجلين) ---------- */
+const phHash = n => sha('hamsa-ph:' + n);
+function contactMatches(u) {
+  const set = new Set(u.ch || []); if (!set.size) return [];
+  const out = [];
+  for (const x of db.users) {
+    if (x === u || !x.profileDone || x.status === 'banned' || !x.phone) continue;
+    const h = phHash(x.phone); if (!set.has(h)) continue;
+    out.push({ h, id: x.id, name: x.name, username: x.username, hp: x.photo && canSeePhoto(x, u) ? 1 : 0 });
+  }
+  return out;
+}
+function canSeePhoto(owner, viewer) { const v = (owner.prefs || {}).pp || 'all'; if (v === 'none') return false; if (v === 'contacts') return !!viewer.phone && (owner.ch || []).includes(phHash(viewer.phone)); return true; }
+function notifyJoin(nu) {
+  if (!nu.phone) return; const h = phHash(nu.phone);
+  for (const v of db.users) {
+    if (v === nu || !(v.ch || []).includes(h)) continue;
+    v.notifs = v.notifs || []; v.notifs.unshift({ id: rid(), type: 'join', uid: nu.id, h, name: nu.name, at: now(), seen: false }); v.notifs.length = Math.min(v.notifs.length, 50);
+    pushTo(v, 'انضم ' + nu.name + ' إلى همسة', 'أحد جهات اتصالك صار على همسة. ابدأ المحادثة الآن.').catch(() => {});
+  }
+}
 async function pushTo(u, title, body) {
   if (!process.env.FIREBASE_SERVICE_ACCOUNT || !(u.push || []).length) return 0;
   let a; try { a = await fcmToken(); } catch (e) { console.error('fcm:', e.message); return 0; }
@@ -220,6 +241,7 @@ async function handleApi(req, res, url, body) {
       if (db.users.some(x => x !== u && x.username === un)) throw httpErr(409, 'اسم المستخدم مستخدم من قبل');
       if (!u.name) throw httpErr(400, 'أدخل اسمك');
       u.username = un; u.profileDone = true; logChange(u, 'created', '', '@' + un, c);
+      notifyJoin(u);
     }
     save(); return send({ user: pubUser(u) });
   }
@@ -296,6 +318,22 @@ async function handleApi(req, res, url, body) {
     if (id !== null && !/^[A-Za-z0-9_-]{16,512}$/.test(id)) throw httpErr(400, 'مفتاح غير صالح');
     u.pk = id; logChange(u, 'security', '', id ? 'إنشاء مفتاح مرور' : 'حذف مفتاح المرور', c); save(); return send({ user: pubUser(u) });
   }
+  if (p === '/api/me/contacts' && m === 'POST') {
+    const u = authUser(req), hs = body.hashes;
+    if (!Array.isArray(hs) || hs.length > 3000 || !hs.every(x => /^[0-9a-f]{64}$/.test(x))) throw httpErr(400, 'بيانات جهات الاتصال غير صالحة');
+    if (!limit('ct:' + u.id, 12, 3600e3)) throw httpErr(429, 'محاولات كثيرة، حاول لاحقاً');
+    u.ch = body.add ? [...new Set([...(u.ch || []), ...hs])].slice(0, 3000) : [...new Set(hs)];
+    if (u.phone) u.ch = u.ch.filter(x => x !== phHash(u.phone)); save();
+    return send({ matches: contactMatches(u), total: u.ch.length });
+  }
+  if (p === '/api/me/contacts' && m === 'GET') { const u = authUser(req); return send({ matches: contactMatches(u), total: (u.ch || []).length }); }
+  if (p === '/api/me/contacts/photo' && m === 'GET') {
+    const u = authUser(req), x = db.users.find(y => y.id === url.searchParams.get('id')); if (!x || !x.photo || !canSeePhoto(x, u)) return send({ photo: '' });
+    if (!(u.ch || []).includes(phHash(x.phone || '-'))) return send({ photo: '' }); return send({ photo: x.photo });
+  }
+  if (p === '/api/me/contacts' && m === 'DELETE') { const u = authUser(req); u.ch = []; save(); return send({ ok: true }); }
+  if (p === '/api/me/notifs' && m === 'GET') { const u = authUser(req); return send({ notifs: (u.notifs || []).slice(0, 30) }); }
+  if (p === '/api/me/notifs/read' && m === 'POST') { const u = authUser(req); (u.notifs || []).forEach(n => { if (body.all || n.id === body.id) n.seen = true; }); save(); return send({ ok: true }); }
   if (p === '/api/me/push' && m === 'POST') {
     const u = authUser(req), t = String(body.token || ''); if (!/^[A-Za-z0-9_:-]{50,500}$/.test(t)) throw httpErr(400, 'رمز غير صالح');
     u.push = (u.push || []).filter(x => x !== t); if (body.on !== false) u.push.unshift(t); u.push.length = Math.min(u.push.length, 5); save(); return send({ ok: true });
@@ -380,7 +418,7 @@ async function handleApi(req, res, url, body) {
 
 /* ---------- HTTP ---------- */
 function json(res, s, o) { const b = JSON.stringify(o); res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(b); }
-const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
+const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
 const PERMS = 'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)';
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
