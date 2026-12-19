@@ -102,7 +102,7 @@ function otpCheck(key, code) {
 /* ---------- المستخدمون ---------- */
 const httpErr = (s, m) => Object.assign(new Error(m), { status: s });
 const byPhone = p => db.users.find(u => u.phone === p);
-const pubUser = u => ({ id: u.id, phone: u.phone, name: u.name || '', username: u.username || '', bio: u.bio || '', photo: u.photo || '', profileDone: !!u.profileDone, left: { username: MAX_CHANGES - (u.cnt.username || 0), phone: MAX_CHANGES - (u.cnt.phone || 0) }, prefs: u.prefs || {}, tfa: !!u.tfa, email: u.email || '', passkey: !!u.pk });
+const pubUser = u => ({ id: u.id, lock: u.lock || null, xs: u.xs || null, phone: u.phone, name: u.name || '', username: u.username || '', bio: u.bio || '', photo: u.photo || '', profileDone: !!u.profileDone, left: { username: MAX_CHANGES - (u.cnt.username || 0), phone: MAX_CHANGES - (u.cnt.phone || 0) }, prefs: u.prefs || {}, tfa: !!u.tfa, email: u.email || '', passkey: !!u.pk });
 function touch(u, c) {
   const t = now(), dv = u.devices.find(d => d.label === devLabel(c) && d.browser === c.browser);
   if (dv) dv.last = t; else u.devices.unshift({ label: devLabel(c), name: c.device, os: c.os, browser: c.browser, ua: c.ua, first: t, last: t });
@@ -262,6 +262,21 @@ async function handleApi(req, res, url, body) {
     if (ph === u.phone) throw httpErr(400, 'هذا هو رقمك الحالي');
     if (byPhone(ph)) throw httpErr(409, 'هذا الرقم مسجّل في حساب آخر');
     return send(await otpSend(ph, 'ph:' + u.id + ':' + ph, c.ip));
+  }
+  if (p === '/api/me/lock' && (m === 'PUT' || m === 'DELETE')) {
+    const u = authUser(req);
+    if (m === 'DELETE') delete u.lock;
+    else { if (!/^[A-Za-z0-9+/=_-]{8,64}$/.test(String(body.s || '')) || !/^[A-Za-z0-9+/=_-]{8,64}$/.test(String(body.h || ''))) throw httpErr(400, 'بيانات غير صالحة'); u.lock = { s: body.s, h: body.h }; }
+    save(); return send({ user: pubUser(u) });
+  }
+  if (p === '/api/me/lock/reset' && m === 'POST') { const u = authUser(req); if (!u.lock) throw httpErr(400, 'رمز القفل غير مفعّل'); return send(await otpSend(u.phone, 'lk:' + u.id, c.ip)); }
+  if (p === '/api/me/lock/reset/verify' && m === 'POST') { const u = authUser(req); otpCheck('lk:' + u.id, body.code); delete u.lock; logChange(u, 'lock', '', 'reset', c); save(); return send({ user: pubUser(u) }); }
+  if (p === '/api/me/xs' && m === 'PUT') {
+    const u = authUser(req), K = ['acc', 'rad', 'lst', 'swp', 'nightAuto', 'nf', 'nt', 'fs', 'theme', 'noAnim', 'entSend', 'fold', 'hid', 'cst', 'ad', 'lockAfter', 'pc', 'cj', 'cmu', 'mych', 'chs', 'autoplay'], o = {};
+    if (!body.v || typeof body.v !== 'object' || Array.isArray(body.v)) throw httpErr(400, 'بيانات غير صالحة');
+    for (const k of K) if (body.v[k] !== undefined) o[k] = body.v[k];
+    if (JSON.stringify(o).length > 40000) throw httpErr(413, 'الإعدادات كبيرة جداً');
+    u.xs = o; save(); return send({ ok: true });
   }
   if (p === '/api/me/phone/verify' && m === 'POST') {
     const u = authUser(req), ph = String(body.phone || '').replace(/\D/g, '').replace(/^0/, '');

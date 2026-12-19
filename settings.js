@@ -228,7 +228,20 @@ function xLockUI(err) {
   const m = xLK.mode, T = { unlock: ['أدخل رمز القفل', 'لفتح همسة'], verify: ['أدخل رمز القفل الحالي', ''], new: ['أنشئ رمز قفل', 'أدخل 4 أرقام لفتح همسة'], confirm: ['أعد إدخال الرمز', 'للتأكيد'] }[m];
   let o = $('#lk'); if (!o) { o = document.createElement('div'); o.id = 'lk'; document.body.appendChild(o); }
   o.innerHTML = `<div style="color:var(--p)">${I('lock', 56)}</div><h2 style="margin-top:16px">${T[0]}</h2><p style="color:var(--mu);margin-top:6px;text-align:center">${T[1]}</p><div class="lk-dots${err ? ' sk' : ''}">${[0, 1, 2, 3].map(i => `<i class="${i < xLK.buf.length ? 'on' : ''}"></i>`).join('')}</div><div class="lk-err" id="lke">${err || ''}</div>
-<div class="lk-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" onclick="xKey('${n}')">${n}</button>`).join('')}<button type="button" onclick="xLkCancel()" style="font-size:16px">${m == 'unlock' ? '' : 'إلغاء'}</button><button type="button" onclick="xKey('0')">0</button><button type="button" onclick="xKey('b')" aria-label="حذف">⌫</button></div>`;
+<div class="lk-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" onclick="xKey('${n}')">${n}</button>`).join('')}<button type="button" onclick="xLkCancel()" style="font-size:16px">${m == 'unlock' ? '' : 'إلغاء'}</button><button type="button" onclick="xKey('0')">0</button><button type="button" onclick="xKey('b')" aria-label="حذف">⌫</button></div>${m == 'unlock' || m == 'verify' ? '<button type="button" class="lk-fg" onclick="xLkForgot()">نسيت الرمز؟</button>' : ''}`;
+}
+async function xLkForgot() {
+  if (!S.tk) return;
+  try { const j = await api('/me/lock/reset', { b: {} }); xLkOtp(j); } catch (e) { er(e); }
+}
+function xLkOtp(j) {
+  const o = $('#lk'); if (!o) return;
+  o.innerHTML = `<div style="color:var(--p)">${I('lock', 56)}</div><h2 style="margin-top:16px">إلغاء رمز القفل</h2><p style="color:var(--mu);margin-top:6px;text-align:center;line-height:1.8">أرسلنا رمز تحقق إلى واتساب على رقم حسابك<br><b dir="ltr">${esc(S.tel || '')}</b>${j && j.demoCode ? `<br><small>(تجريبي: ${j.demoCode})</small>` : ''}</p><input class="in" id="lkc" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="رمز التحقق" style="width:240px;margin-top:18px;text-align:center;font-size:22px;letter-spacing:6px"><button type="button" class="btn" style="margin-top:14px;width:240px" onclick="xLkOtpGo()">تأكيد</button><button type="button" class="lk-fg" onclick="xLockUI()">رجوع</button>`;
+  setTimeout(() => { const e = $('#lkc'); e && e.focus(); }, 50);
+}
+async function xLkOtpGo() {
+  const code = (($('#lkc') || {}).value || '').trim(); if (code.length < 4 || BUSY) return; BUSY = 1;
+  try { const r = await api('/me/lock/reset/verify', { b: { code } }); BUSY = 0; applyMe(r.user); xLkClose(); route(); toast('تم إلغاء رمز القفل، يمكنك تعيين رمز جديد من الإعدادات'); } catch (e) { BUSY = 0; er(e); }
 }
 function xLkCancel() { if (xLK && xLK.mode != 'unlock') xLkClose(); }
 function xLkClose() { const o = $('#lk'); o && o.remove(); xLK = null; }
@@ -247,7 +260,9 @@ async function xLkDone() {
   if (m == 'new') { xLK.first = pin; xLK.buf = ''; xLK.mode = 'confirm'; return xLockUI(); }
   if (m == 'confirm') {
     if (pin != xLK.first) { xLK.mode = 'new'; xLK.buf = ''; return xLockUI('الرمزان غير متطابقين، حاول مجدداً'); }
-    const salt = crypto.getRandomValues(new Uint8Array(16)); S.lock = { s: xB64(salt), h: await xHash(pin, salt) }; save(); xLkClose(); route(); toast('تم تفعيل رمز القفل');
+    const salt = crypto.getRandomValues(new Uint8Array(16)), lk = { s: xB64(salt), h: await xHash(pin, salt) };
+    try { await api('/me/lock', { m: 'PUT', b: lk }); } catch (e) { xLkClose(); return er(e); }
+    S.lock = lk; save(); xLkClose(); route(); toast('تم تفعيل رمز القفل');
   }
 }
 document.addEventListener('keydown', e => { if (!$('#lk')) return; if (/^\d$/.test(e.key)) xKey(e.key); else if (e.key == 'Backspace') xKey('b'); });
@@ -260,14 +275,14 @@ function xLockPage() {
   const on = !!S.lock, ok = !(window.crypto && crypto.subtle);
   return xPage('رمز القفل', `<div class="grp" style="text-align:center;padding:22px"><div style="color:var(--p)">${I('lock', 64)}</div><p style="margin-top:12px;line-height:1.8;color:var(--mu)">عند التفعيل يُطلب منك إدخال 4 أرقام لفتح همسة.</p></div>
 <div class="grp">${on ? `<button type="button" class="row" onclick="xLockShow('verify',xLockChange)"><span class="x">تغيير الرمز</span></button><button type="button" class="row dg" onclick="xLockShow('verify',xLockOff)"><span class="x">إيقاف رمز القفل</span></button><button type="button" class="row" onclick="xLockAfter()"><span class="x">القفل التلقائي<small>${xLAL[S.lockAfter == null ? 60 : S.lockAfter] || ''}</small></span><span class="ch">${I('cl', 20)}</span></button>` : `<button type="button" class="row" style="color:var(--p)" ${ok ? 'onclick="toast(\'يتطلب اتصالاً آمناً (HTTPS)\')"' : 'onclick="xLockShow(\'new\')"'}><span class="x">تفعيل رمز القفل</span></button>`}</div>
-<p class="note">يحمي الرمز واجهة التطبيق على هذا الجهاز فقط، ولا يُرسَل إلى الخادم. إن نسيته فسجّل الخروج من الحساب وأعد الدخول ثم عيّن رمزاً جديداً.</p>`);
+<p class="note">الرمز مرتبط بحسابك ويعمل على أي جهاز تدخل منه بهذا الحساب، ولا يؤثر على الحسابات الأخرى. إن نسيته اضغط «نسيت الرمز؟» ليصلك رمز تحقق على واتساب على رقم حسابك.</p>`);
 }
 function xLockChange() { xLockShow('new'); }
-function xLockOff() { S.lock = null; save(); route(); toast('تم إيقاف رمز القفل'); }
+async function xLockOff() { try { await api('/me/lock', { m: 'DELETE', b: {} }); } catch (e) { return er(e); } S.lock = null; save(); route(); toast('تم إيقاف رمز القفل'); }
 function xLockAfter() {
   sheet(`<div style="padding:6px 18px 16px"><h3>القفل التلقائي</h3>${Object.entries(xLAL).map(([k, t]) => xRd((S.lockAfter == null ? 60 : S.lockAfter) == k, t, `S.lockAfter=${k};save();closeSh();route()`)).join('')}</div>`);
 }
-if (S.lock && window.crypto && crypto.subtle) xLockShow('unlock');
+if (S.lock && S.tk && window.crypto && crypto.subtle) xLockShow('unlock');
 
 /* ===== ربط الصفحات ===== */
 
@@ -404,6 +419,31 @@ function xChSearch() {
 }
 function xChJoin(id) { S.cj = S.cj || {}; S.cj[id] = 1; save(); toast('انضممت إلى القناة'); route(); }
 function xChMute(id) { S.cmu = S.cmu || {}; S.cmu[id] = !S.cmu[id]; save(); toast(S.cmu[id] ? 'تم كتم القناة' : 'تم إلغاء الكتم'); route(); }
+
+/* ===== الإعدادات مرتبطة بالحساب (لا بالجهاز) ===== */
+const XK = ['acc', 'rad', 'lst', 'swp', 'nightAuto', 'nf', 'nt', 'fs', 'theme', 'noAnim', 'entSend', 'fold', 'hid', 'cst', 'ad', 'lockAfter', 'pc', 'cj', 'cmu', 'mych', 'chs', 'autoplay'];
+const xSnap = () => { const o = {}; XK.forEach(k => { if (S[k] !== undefined) o[k] = S[k]; }); return o; };
+let xLast = '', xBoot = !!S.tk;
+const _applyMe = applyMe;
+applyMe = function (u) {
+  _applyMe(u); if (!u) return; let sw = 0; const had = !!S.lock;
+  if ('lock' in u) S.lock = u.lock || null;
+  if (xBoot) { xBoot = false; if (S.lock && !had && !$('#lk') && window.crypto && crypto.subtle) xLockShow('unlock'); }
+  if (u.id) {
+    if (S.xsUid === undefined) S.xsUid = u.id;
+    else if (S.xsUid !== u.id) { XK.forEach(k => delete S[k]); S.xsUid = u.id; xLast = ''; sw = 1; }
+    if (u.xs) { XK.forEach(k => delete S[k]); Object.assign(S, u.xs); xLast = JSON.stringify(xSnap()); sw = 1; }
+    if (sw) { C.splice(0, C.length, ...C.filter(c => !c.own)); (S.mych || []).forEach(c => C.unshift(c)); }
+  }
+  if (S.me) { delete S.me.xs; delete S.me.lock; }
+  save(); theme();
+  if (!S.lock && xLK && xLK.mode == 'unlock') xLkClose();
+};
+setInterval(() => {
+  if (!S.tk || !S.me || !S.xsUid) return; const j = JSON.stringify(xSnap()); if (j == xLast) return;
+  xLast = j; api('/me/xs', { m: 'PUT', b: { v: xSnap() } }).catch(() => { xLast = ''; });
+}, 2500);
+const _logout = logout; logout = function () { S.lock = null; _logout(); };
 const XP = { folders: xFolders, fedit: xFedit, storage: xStorage, netuse: xNetuse, autodel: xAutodel, myqr: xMyQr, push: xPush, lock: xLockPage };
 const _page = page;
 page = function (k) { if (XP[k]) return XP[k](); if (typeof xPrep == 'function') xPrep(k); return _page(k); };
