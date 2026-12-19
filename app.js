@@ -31,7 +31,7 @@ let filt='all';
 const V={
 login(){const ph=(S.reg&&S.reg.ph)||'';return `<div class="lg c1"><div class="logo"><img src="/icons/icon-192.png" alt="همسة" width="84" height="84"></div><h2 class="ct">همسة</h2><h3>أدخل رقم هاتفك</h3><p>سنرسل لك رمز تحقق من 6 أرقام عبر رسالة نصية لتأكيد رقمك.</p>
 <div class="frow"><div class="fcol"><small>رقم الهاتف</small><input id="ph" class="in" inputmode="tel" autocomplete="tel-national" placeholder="7XX XXX XXXX" maxlength="13" value="${esc(ph)}" oninput="this.value=this.value.replace(/[^\\d ]/g,'')" onkeydown="if(event.key=='Enter')sendCode()"></div><div class="fcol cc"><small>الدولة</small><div class="in cd" dir="ltr">+964</div></div></div>
-<div style="flex:1"></div><div class="fo">بالمتابعة فأنت توافق على الشروط وسياسة الخصوصية.</div><button class="btn" onclick="sendCode()">إرسال الرمز</button></div>`},
+<div style="flex:1"></div><div class="fo">بالمتابعة فأنت توافق على الشروط وسياسة الخصوصية.</div><button class="btn" style="margin-bottom:14px" onclick="sendCode()">إرسال الرمز</button><div class="or"><span>أو</span></div><div id="gbtn" class="gbw"></div></div>`},
 otp(){const p=(S.reg&&S.reg.ph)||'';return `<div class="lg c1"><button class="ib bk2" onclick="rep('login')" aria-label="رجوع">${I('cr',24)}</button><h3 style="margin-top:34px">أدخل رمز التحقق</h3><p>أرسلنا رمزًا من 6 أرقام إلى <bdi dir="ltr">${esc(fph(p))}</bdi></p>
 <div class="otp" dir="ltr">${[0,1,2,3,4,5].map(i=>`<input class="ob" inputmode="numeric" maxlength="1" autocomplete="${i?'off':'one-time-code'}" aria-label="الرقم ${i+1}">`).join('')}</div>
 ${OT&&OT.demo?`<div class="demo">وضع تجريبي · الرمز: <b dir="ltr">${OT.demo}</b></div>`:''}
@@ -115,7 +115,7 @@ $('#rc').onclick=()=>{cancel=true;mr.stop()};$('#rs').onclick=()=>mr.stop();RC=m
 function grow(e){e.style.height='auto';e.style.height=Math.min(e.scrollHeight,120)+'px'}
 function send(id){const i=$('#inp'),v=i.value.trim();if(!v)return rec(id);const a=M[id].filter(m=>!m.ty);const rp=RP&&RP.id==id?RP:null;M[id]=[...a,{out:1,x:v,rp:rp?rp.x:undefined,rpn:rp?rp.n:undefined,t:now(),ck:1}];RP=null;route();$('#inp').focus()}
 function route(){clearInterval(OTI);clearTimeout(SVT);SV=null;theme();const h=R,[a,b]=h.split('/');let k=a||(LS.get('hamsa_in')?'chats':'login');
-const html=k=='s'?page(b):(V[k]||V.chats)(b);$('#app').innerHTML=html;if(k=='otp')bindOtp();const m=$('#msgs');if(m){m.scrollTop=m.scrollHeight;bindMsgs(m)}}
+const html=k=='s'?page(b):(V[k]||V.chats)(b);$('#app').innerHTML=html;if(k=='otp')bindOtp();if(k=='login')initGoogle();const m=$('#msgs');if(m){m.scrollTop=m.scrollHeight;bindMsgs(m)}}
 function closeSh(){const o=$('#sh');o&&o.remove()}
 function sheet(h){closeSh();const d=document.createElement('div');d.id='sh';d.className='sh';d.onclick=e=>{if(e.target==d)closeSh()};d.innerHTML=`<div><div class="grab"></div>${h}</div>`;$('#app').appendChild(d)}
 function attach(id){const b=(e,t,c,f)=>`<button type="button" onclick="${f}"><span style="background:${c}22">${e}</span>${t}</button>`;sheet(`<div class="gr">${b('🖼️','المعرض','#6c4df6',`pick('image/*','${id}')`)}${b('📄','ملف','#2f9bf0',`pick('','${id}')`)}${b('📍','موقع','#22b455',`loc('${id}')`)}${b('👤','جهة اتصال','#f59e0b',`cont('${id}')`)}</div>`)}
@@ -148,7 +148,7 @@ th.onpointerup=()=>{if(x0==null)return;const d=dx;x0=null;if(d>mx()*.7||d<6)ans(
 /* ===== الخادم والتسجيل ===== */
 const api=async(p,o={})=>{const h={'content-type':'application/json'};if(S.tk)h.authorization='Bearer '+S.tk;let r;try{r=await fetch('/api'+p,{method:o.m||(o.b?'POST':'GET'),headers:h,body:o.b?JSON.stringify(o.b):undefined})}catch(e){throw {m:'تعذّر الاتصال بالخادم'}}const tx=await r.text().catch(()=>'');let j={};try{j=JSON.parse(tx)}catch(e){}window.xNet&&xNet(o.b?JSON.stringify(o.b).length:0,tx.length);if(!r.ok)throw {m:j.error||'حدث خطأ',s:r.status,j};return j};
 const er=e=>toast((e&&e.m)||'حدث خطأ');
-function applyMe(u){S.me=u;const p=(u.name||'').split(/\s+/);S.fn=p[0]||'';S.ln=p.slice(1).join(' ');S.un=u.username||'';S.bio=u.bio||'';S.tel=fph(u.phone);S.pic=u.photo||'';save()}
+function applyMe(u){S.me=u;const p=(u.name||'').split(/\s+/);S.fn=p[0]||'';S.ln=p.slice(1).join(' ');S.un=u.username||'';S.bio=u.bio||'';S.tel=u.phone?fph(u.phone):'بدون رقم';S.pic=u.photo||'';save()}
 let OT=null,OTI,PIC='',BUSY=0;
 const p2=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
 const fph=p=>{const d=String(p).replace(/\D/g,'').replace(/^0/,'');return '+964 '+d.slice(0,3)+' '+d.slice(3,6)+' '+d.slice(6)};
@@ -246,3 +246,14 @@ const n=FW.sel.size;FW=null;closeSh();route();toast('تمت إعادة التو�
 /* تثبيت الشريط العلوي عند ظهور لوحة المفاتيح */
 (function(){const v=window.visualViewport;if(!v)return;const f=()=>{document.documentElement.style.setProperty('--vh',v.height+'px');window.scrollTo(0,0)};v.addEventListener('resize',f);v.addEventListener('scroll',f);f()})();
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="#/"]');if(a){e.preventDefault();go(a.getAttribute('href').slice(2))}});route();
+
+/* ===== المتابعة عبر Google ===== */
+var GCID;
+const gLogo='<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.9-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.9 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
+function gFallback(){const b=$('#gbtn');if(b)b.innerHTML=`<button type="button" class="gb" onclick="toast('تسجيل الدخول عبر Google غير مفعّل بعد')">${gLogo}<span>المتابعة عبر Google</span></button>`}
+async function initGoogle(){const b=$('#gbtn');if(!b)return;if(GCID==null){try{GCID=(await api('/config')).google||''}catch(e){GCID=''}}
+if(!GCID)return gFallback();
+try{await new Promise((ok,no)=>{if(window.google&&google.accounts)return ok();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+google.accounts.id.initialize({client_id:GCID,callback:gCb,ux_mode:'popup',auto_select:false});const w=Math.min(340,(b.clientWidth||340));
+google.accounts.id.renderButton(b,{theme:'outline',size:'large',text:'continue_with',shape:'pill',width:w,locale:'ar',logo_alignment:'center'})}catch(e){gFallback()}}
+async function gCb(r){if(BUSY)return;BUSY=1;try{const j=await api('/auth/google',{b:{credential:r.credential}});BUSY=0;if(j.need2fa){window.TF={tmp:j.tmp};return rep('twofa')}S.tk=j.token;applyMe(j.user);ST=[];if(j.user.profileDone){LS.set('hamsa_in','1');rep('chats')}else rep('profile')}catch(e){BUSY=0;er(e)}}

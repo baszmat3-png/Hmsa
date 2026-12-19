@@ -271,3 +271,7 @@ html.noanim *,html.noanim *::before,html.noanim *::after{transition:none!importa
 .flt label{position:absolute;top:-11px;inset-inline-start:14px;background:var(--bg);padding:0 6px;font-size:13px;color:var(--p)}
 .flt input{width:100%;font-size:19px;outline:0;padding:4px 0;direction:ltr;text-align:start}
 .fabg{position:absolute;bottom:22px;inset-inline-end:22px;width:58px;height:58px;border-radius:50%;background:var(--p);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px #0004}
+
+.lg .or{display:flex;align-items:center;gap:12px;color:var(--mu);font-size:14px;margin-bottom:14px}.lg .or::before,.lg .or::after{content:"";flex:1;height:1px;background:var(--ln)}
+.gbw{display:flex;justify-content:center;margin-bottom:26px;min-height:44px}
+.gb{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;max-width:340px;padding:13px;border-radius:99px;border:1px solid var(--ln);background:var(--bg);font-size:16px;font-weight:700}

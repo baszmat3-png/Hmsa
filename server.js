@@ -229,6 +229,20 @@ async function handleApi(req, res, url, body) {
     return send({ user: pubUser(u) });
   }
 
+  if (m === 'GET' && p === '/api/config') return send({ google: process.env.GOOGLE_CLIENT_ID || '' });
+  if (m === 'POST' && p === '/api/auth/google') {
+    const cid = process.env.GOOGLE_CLIENT_ID; if (!cid) throw httpErr(503, 'تسجيل الدخول عبر Google غير مفعّل بعد');
+    if (!limit('gg:' + c.ip, 20, 900e3)) throw httpErr(429, 'محاولات كثيرة، حاول بعد قليل');
+    const cred = String(body.credential || ''); if (cred.length < 100 || cred.length > 4000) throw httpErr(400, 'بيانات Google غير صالحة');
+    let g; try { const r = await fetch((process.env.GOOGLE_TOKENINFO_URL || 'https://oauth2.googleapis.com/tokeninfo') + '?id_token=' + encodeURIComponent(cred)); g = await r.json(); if (!r.ok) g = null; } catch (e) { throw httpErr(502, 'تعذّر الاتصال بخدمة Google'); }
+    if (!g || g.aud !== cid || !['accounts.google.com', 'https://accounts.google.com'].includes(g.iss) || String(g.email_verified) !== 'true' || !g.sub || Number(g.exp) * 1000 < Date.now()) throw httpErr(401, 'تعذّر التحقق من حساب Google');
+    let u = db.users.find(x => x.gsub === g.sub);
+    if (u && u.status === 'banned') throw httpErr(403, 'هذا الحساب موقوف');
+    if (!u) { u = { id: rid(), phone: '', gsub: g.sub, gemail: String(g.email).toLowerCase(), name: cleanName(g.name).slice(0, 40), username: '', bio: '', photo: '', status: 'active', createdAt: now(), profileDone: false, cnt: { username: 0, phone: 0 }, devices: [], ips: [], tokens: [] }; db.users.push(u); }
+    if (u.tfa) { const tmp = crypto.randomBytes(16).toString('hex'); tmp2fa.set(tmp, { uid: u.id, exp: Date.now() + 300e3 }); return send({ need2fa: true, tmp }); }
+    const token = issue(u, c); save();
+    return send({ token, isNew: !u.profileDone, user: pubUser(u) });
+  }
   if (m === 'POST' && p === '/api/otp/2fa') {
     if (!limit('2fa:' + c.ip, 8, 900e3)) throw httpErr(429, 'محاولات كثيرة، حاول بعد قليل');
     const t = tmp2fa.get(String(body.tmp || '')); if (!t || t.exp < Date.now()) throw httpErr(401, 'انتهت المهلة، أعد تسجيل الدخول');
