@@ -319,6 +319,8 @@ async function handleApi(req, res, url, body) {
       audit({ banned: 'حظر', watch: 'مراقبة', active: 'استعادة' }[body.status], '@' + (u.username || u.id));
       return send({ ok: true });
     }
+    if (m === 'GET' && p === '/api/admin/settings') return send({ demoOff: !!db.demoOff });
+    if (m === 'POST' && p === '/api/admin/demo') { db.demoOff = !!body.off; audit(db.demoOff ? 'حذف البيانات التجريبية من اللوحة' : 'استعادة البيانات التجريبية', '-'); save(); return send({ demoOff: db.demoOff }); }
     if (m === 'GET' && p === '/api/admin/audit') return send({ audit: db.audit.slice(0, 300) });
     if (m === 'GET' && p === '/api/admin/wa') { const w = db.wa; return send({ enabled: w.enabled, provider: w.provider, url: w.url, keyMask: w.key ? w.key.slice(0, 4) + '••••••••' + w.key.slice(-4) : '', hasKey: !!w.key, sender: w.sender, otp: w.otp, log: db.waLog.slice(0, 30) }); }
     if (m === 'PUT' && p === '/api/admin/wa') {
