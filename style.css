@@ -122,7 +122,7 @@ input[type=range]{width:100%;accent-color:var(--p)}
 .sh{position:absolute;inset:0;z-index:20;background:#0007;display:flex;align-items:flex-end}
 .sh>div{width:100%;background:var(--bg);border-radius:24px 24px 0 0;padding-bottom:12px}
 .grab{width:44px;height:5px;border-radius:3px;background:var(--ln);margin:10px auto}
-.gr{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:12px 16px 20px}
+.gr{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:12px 16px 20px}
 .gr button{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;color:var(--tx)}
 .gr span{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:26px}
 .cl{max-height:50vh;overflow:auto}
