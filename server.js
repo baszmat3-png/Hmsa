@@ -16,6 +16,14 @@ const ADMIN_HASH = (process.env.ADMIN_CODE_HASH || '').toLowerCase();
 /* ---------- التخزين ---------- */
 let db = { users: [], changes: [], audit: [], waLog: [], wa: { enabled: false, provider: 'wpsender', url: '', key: '', sender: '', otp: true } };
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); db = Object.assign(db, JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))); } catch (e) { /* أول تشغيل */ }
+const GIFT_SEED = [
+  ['rose', 'وردة', 'Rose', '🌹', 10], ['heart', 'قلب', 'Heart', '❤️', 25], ['teddy', 'دبدوب', 'Teddy bear', '🧸', 50], ['cake', 'كعكة', 'Cake', '🎂', 75],
+  ['box', 'علبة هدية', 'Gift box', '🎁', 100], ['bouquet', 'باقة ورد', 'Bouquet', '💐', 150], ['trophy', 'كأس', 'Trophy', '🏆', 250],
+  ['ring', 'خاتم', 'Ring', '💍', 500], ['car', 'سيارة', 'Sports car', '🏎️', 1000], ['crown', 'تاج', 'Crown', '👑', 2500]];
+if (!Array.isArray(db.gifts) || !db.gifts.length) db.gifts = GIFT_SEED.map((g, i) => ({ id: g[0], name: g[1], nameEn: g[2], emoji: g[3], price: g[4], enabled: true, sort: i + 1, sent: 0 }));
+db.giftLog = db.giftLog || [];
+const welcomeStars = () => Number.isInteger(db.welcomeStars) ? db.welcomeStars : 100;
+const bal = u => { if (!Number.isInteger(u.stars)) { u.stars = welcomeStars(); save(); } return u.stars; };
 let saveT = null;
 function flush() { try { const t = DB_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(db)); fs.renameSync(t, DB_FILE); } catch (e) { console.error('save failed', e.message); } }
 function save() { clearTimeout(saveT); saveT = setTimeout(flush, 200); }
@@ -353,6 +361,18 @@ async function handleApi(req, res, url, body) {
     if (!(u.ch || []).includes(phHash(x.phone || '-'))) return send({ photo: '' }); return send({ photo: x.photo });
   }
   if (p === '/api/me/contacts' && m === 'DELETE') { const u = authUser(req); u.ch = []; save(); return send({ ok: true }); }
+  if (p === '/api/gifts' && m === 'GET') { const u = authUser(req); return send({ stars: bal(u), gifts: db.gifts.filter(g => g.enabled).sort((x, y) => x.sort - y.sort).map(g => ({ id: g.id, name: g.name, nameEn: g.nameEn, emoji: g.emoji, price: g.price })) }); }
+  if (p === '/api/me/gifts/send' && m === 'POST') {
+    const u = authUser(req), g = db.gifts.find(x => x.id === body.gift && x.enabled); if (!g) throw httpErr(404, 'الهدية غير متاحة');
+    if (bal(u) < g.price) throw httpErr(402, 'رصيد النجوم غير كافٍ');
+    const rcp = db.users.find(x => x.id === body.to), toName = rcp ? (rcp.name || '') : String(body.toName || '').slice(0, 60);
+    if (rcp && rcp.id === u.id) throw httpErr(400, 'لا يمكنك إرسال هدية لنفسك');
+    if (!rcp && !toName) throw httpErr(400, 'حدد المستلم');
+    u.stars -= g.price; g.sent = (g.sent || 0) + 1;
+    db.giftLog.unshift({ id: rid(), at: now(), from: u.id, fromName: u.name || '', to: rcp ? rcp.id : '', toName, real: !!rcp, gift: g.id, giftName: g.name, emoji: g.emoji, price: g.price }); if (db.giftLog.length > 3000) db.giftLog.length = 3000;
+    if (rcp) { rcp.notifs = rcp.notifs || []; rcp.notifs.unshift({ id: rid(), type: 'gift', uid: u.id, name: u.name || '', emoji: g.emoji, gift: g.name, giftEn: g.nameEn, stars: g.price, at: now(), seen: false }); rcp.notifs.length = Math.min(rcp.notifs.length, 50); pushTo(rcp, 'هدية جديدة ' + g.emoji, (u.name || 'أحدهم') + ' أرسل لك ' + g.name); }
+    save(); return send({ ok: true, stars: u.stars });
+  }
   if (p === '/api/me/notifs' && m === 'GET') { const u = authUser(req); return send({ notifs: (u.notifs || []).slice(0, 30) }); }
   if (p === '/api/me/notifs/read' && m === 'POST') { const u = authUser(req); (u.notifs || []).forEach(n => { if (body.all || n.id === body.id) n.seen = true; }); save(); return send({ ok: true }); }
   if (p === '/api/me/push' && m === 'POST') {
@@ -391,7 +411,7 @@ async function handleApi(req, res, url, body) {
   }
   if (p.startsWith('/api/admin/')) {
     adminAuth(req);
-    if (m === 'GET' && p === '/api/admin/users') return send({ users: db.users.map(adminUser), max: MAX_CHANGES });
+    if (m === 'GET' && p === '/api/admin/users') return send({ users: db.users.map(u => Object.assign(adminUser(u), { stars: bal(u) })), max: MAX_CHANGES });
     if (m === 'GET' && p === '/api/admin/changes') {
       const uid = url.searchParams.get('uid');
       const l = db.changes.filter(x => !uid || x.uid === uid).slice(0, 500).map(x => { const u = db.users.find(y => y.id === x.uid) || {}; return { id: x.id, uid: x.uid, name: u.name || '—', username: u.username || '', field: x.field, old: maskVal(x.field, x.old), new: maskVal(x.field, x.new), at: x.at, ip: maskIp(x.ip), device: x.device }; });
@@ -413,6 +433,22 @@ async function handleApi(req, res, url, body) {
     }
     if (m === 'GET' && p === '/api/admin/settings') return send({ demoOff: !!db.demoOff });
     if (m === 'POST' && p === '/api/admin/demo') { db.demoOff = !!body.off; audit(db.demoOff ? 'حذف البيانات التجريبية من اللوحة' : 'استعادة البيانات التجريبية', '-'); save(); return send({ demoOff: db.demoOff }); }
+    if (m === 'GET' && p === '/api/admin/gifts') return send({ gifts: db.gifts.slice().sort((x, y) => x.sort - y.sort), log: db.giftLog.slice(0, 200), stats: { sent: db.giftLog.length, stars: db.giftLog.reduce((a, x) => a + x.price, 0) }, welcome: welcomeStars() });
+    if (m === 'POST' && p === '/api/admin/gifts') {
+      const name = String(body.name || '').trim().slice(0, 30), emoji = String(body.emoji || '').trim().slice(0, 8), price = Number(body.price);
+      if (!name || !emoji || !Number.isInteger(price) || price < 1 || price > 1000000) throw httpErr(400, 'أدخل الاسم والرمز وسعراً صحيحاً بالنجوم');
+      let g = db.gifts.find(x => x.id === body.id);
+      if (!g) { g = { id: rid().slice(0, 8), sent: 0, sort: db.gifts.reduce((a, x) => Math.max(a, x.sort), 0) + 1 }; db.gifts.push(g); }
+      Object.assign(g, { name, nameEn: String(body.nameEn || '').trim().slice(0, 30) || name, emoji, price, enabled: body.enabled !== false });
+      if (Number.isInteger(body.sort)) g.sort = body.sort; audit('حفظ هدية ' + emoji + ' ' + name, price + ' نجمة'); save(); return send({ ok: true });
+    }
+    if (m === 'POST' && p === '/api/admin/gifts/delete') { const i = db.gifts.findIndex(x => x.id === body.id); if (i < 0) throw httpErr(404, 'غير موجودة'); const g = db.gifts.splice(i, 1)[0]; audit('حذف هدية ' + g.emoji + ' ' + g.name); save(); return send({ ok: true }); }
+    if (m === 'POST' && p === '/api/admin/stars') {
+      const u = db.users.find(x => x.id === body.uid), d = Number(body.delta); if (!u) throw httpErr(404, 'الحساب غير موجود');
+      if (!Number.isInteger(d) || !d || Math.abs(d) > 1000000) throw httpErr(400, 'أدخل عدداً صحيحاً من النجوم');
+      u.stars = Math.max(0, bal(u) + d); audit((d > 0 ? 'منح ' : 'خصم ') + Math.abs(d) + ' نجمة', '@' + (u.username || u.id)); save(); return send({ ok: true, stars: u.stars });
+    }
+    if (m === 'POST' && p === '/api/admin/stars/welcome') { const n = Number(body.n); if (!Number.isInteger(n) || n < 0 || n > 100000) throw httpErr(400, 'رقم غير صالح'); db.welcomeStars = n; audit('هدية النجوم للمستخدمين الجدد', n + ' نجمة'); save(); return send({ ok: true }); }
     if (m === 'GET' && p === '/api/admin/audit') return send({ audit: db.audit.slice(0, 300) });
     if (m === 'GET' && p === '/api/admin/wa') { const w = db.wa; return send({ enabled: w.enabled, provider: w.provider, url: w.url, keyMask: w.key ? w.key.slice(0, 4) + '••••••••' + w.key.slice(-4) : '', hasKey: !!w.key, sender: w.sender, otp: w.otp, log: db.waLog.slice(0, 30) }); }
     if (m === 'PUT' && p === '/api/admin/wa') {
@@ -439,7 +475,8 @@ async function handleApi(req, res, url, body) {
 
 /* ---------- HTTP ---------- */
 function json(res, s, o) { const b = JSON.stringify(o); res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(b); }
-const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/chat.js': ['chat.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
+const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/chat.js': ['chat.js', 'text/javascript; charset=utf-8'],
+  '/gifts.js': ['gifts.js', 'text/javascript; charset=utf-8'], '/i18n.js': ['i18n.js', 'text/javascript; charset=utf-8'], '/i18n-en.js': ['i18n-en.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
 const PERMS = 'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)';
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');

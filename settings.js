@@ -408,7 +408,7 @@ V.chat = function (id) {
   if (!c || c.k != 'c' || c.adm) return h;
   const j = (S.cj || {})[id], mu = (S.cmu || {})[id];
   const main = j ? `<button type="button" class="mn1" onclick="xChMute('${id}')">${mu ? 'إلغاء كتم الصوت' : 'كتم الصوت'}</button>` : `<button type="button" class="mn1 jn" onclick="xChJoin('${id}')">انضمام</button>`;
-  const bar = `<div class="cbar"><button type="button" class="rb" aria-label="بحث" onclick="xChSearch()">${I('search', 22)}</button>${main}<button type="button" class="rb" aria-label="هدية" onclick="toast('الهدايا ستتوفر قريباً')">🎁</button></div>`;
+  const bar = `<div class="cbar"><button type="button" class="rb" aria-label="بحث" onclick="xChSearch()">${I('search', 22)}</button>${main}<button type="button" class="rb" aria-label="هدية" onclick="gfOpen(xId())">🎁</button></div>`;
   return h.replace(/<form class="bar"[\s\S]*?<\/form>/, bar);
 };
 function xChSearch() {
