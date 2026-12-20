@@ -307,3 +307,5 @@ html[dir=ltr] .rx{align-self:flex-start}html[dir=ltr] .rx.o{align-self:flex-end}
 
 .fwr{width:100%;text-align:start}.fwc{width:26px;height:26px;border-radius:50%;border:2px solid var(--mu);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px}.fwc.on{background:var(--p);border-color:var(--p)}
 .fwbar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,var(--bg) 35%)}#fwb:empty{display:none}
+
+.fl .fth{width:64px;height:64px;border-radius:10px;object-fit:cover;object-position:top;flex:none;background:#fff}
