@@ -24,9 +24,9 @@ if (!Array.isArray(db.gifts) || !db.gifts.length) db.gifts = GIFT_SEED.map((g, i
 db.giftLog = db.giftLog || [];
 const welcomeStars = () => Number.isInteger(db.welcomeStars) ? db.welcomeStars : 100;
 const bal = u => { if (!Number.isInteger(u.stars)) { u.stars = welcomeStars(); save(); } return u.stars; };
-let saveT = null;
-function flush() { try { const t = DB_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(db)); fs.renameSync(t, DB_FILE); } catch (e) { console.error('save failed', e.message); } }
-function save() { clearTimeout(saveT); saveT = setTimeout(flush, 200); }
+let saveT = null, dirtyAt = 0;
+function flush() { dirtyAt = 0; try { const t = DB_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(db)); fs.renameSync(t, DB_FILE); } catch (e) { console.error('save failed', e.message); } }
+function save() { if (!dirtyAt) dirtyAt = Date.now(); clearTimeout(saveT); saveT = setTimeout(flush, Date.now() - dirtyAt > 2000 ? 0 : 200); }
 process.on('SIGTERM', () => { flush(); process.exit(0); });
 
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -111,7 +111,7 @@ function otpCheck(key, code) {
 /* ---------- المستخدمون ---------- */
 const httpErr = (s, m) => Object.assign(new Error(m), { status: s });
 const byPhone = p => db.users.find(u => u.phone === p);
-const pubUser = u => ({ vf: u.verified ? 1 : 0, vst: u.vf ? u.vf.st : '', vnote: u.vf && u.vf.st === 'rejected' ? u.vf.note || '' : '', id: u.id, lock: u.lock || null, xs: u.xs || null, phone: u.phone, name: u.name || '', username: u.username || '', bio: u.bio || '', photo: u.photo || '', profileDone: !!u.profileDone, left: { username: MAX_CHANGES - (u.cnt.username || 0), phone: MAX_CHANGES - (u.cnt.phone || 0) }, prefs: u.prefs || {}, tfa: !!u.tfa, email: u.email || '', passkey: !!u.pk });
+const pubUser = u => ({ vf: u.verified ? 1 : 0, vst: u.vf ? u.vf.st : '', vnote: u.vf && u.vf.st === 'rejected' ? u.vf.note || '' : '', id: u.id, lock: u.lock || null, xs: u.xs || null, phone: u.phone, name: u.name || '', username: u.username || '', bio: u.bio || '', photo: getImg(u.photo), profileDone: !!u.profileDone, left: { username: MAX_CHANGES - (u.cnt.username || 0), phone: MAX_CHANGES - (u.cnt.phone || 0) }, prefs: u.prefs || {}, tfa: !!u.tfa, email: u.email || '', passkey: !!u.pk });
 function touch(u, c) {
   const t = now(), dv = u.devices.find(d => d.label === devLabel(c) && d.browser === c.browser);
   if (dv) dv.last = t; else u.devices.unshift({ label: devLabel(c), name: c.device, os: c.os, browser: c.browser, ua: c.ua, first: t, last: t });
@@ -120,10 +120,11 @@ function touch(u, c) {
   u.lastSeen = t;
 }
 function logChange(u, field, oldV, newV, c) { db.changes.unshift({ id: rid(), uid: u.id, field, old: oldV, new: newV, at: now(), ip: c.ip, device: devLabel(c) }); if (db.changes.length > 5000) db.changes.length = 5000; }
+const TC = new Map();
 function authUser(req) {
   const h = String(req.headers.authorization || '');
   if (!h.startsWith('Bearer ')) throw httpErr(401, 'غير مصرح');
-  const th = sha(h.slice(7)), u = db.users.find(x => x.tokens.includes(th));
+  const th = sha(h.slice(7)); let u = TC.get(th); if (!(u && u.tokens.includes(th))) { u = db.users.find(x => x.tokens.includes(th)); if (u) { if (TC.size > 20000) TC.clear(); TC.set(th, u); } }
   if (!u) throw httpErr(401, 'انتهت الجلسة، سجّل الدخول من جديد');
   if (u.status === 'banned') throw httpErr(403, 'هذا الحساب موقوف');
   return u;
@@ -243,7 +244,7 @@ async function handleApi(req, res, url, body) {
     const u = authUser(req); touch(u, c);
     if (body.name !== undefined) { const n = cleanName(body.name); if (n.length < 2 || n.length > 40) throw httpErr(400, 'الاسم من 2 إلى 40 حرفاً'); if (n !== u.name) { if (u.profileDone || u.name) logChange(u, 'name', u.name, n, c); u.name = n; } }
     if (body.bio !== undefined) { const b = cleanName(body.bio).slice(0, 70); if (b !== u.bio) { if (u.profileDone) logChange(u, 'bio', u.bio, b, c); u.bio = b; } }
-    if (body.photo !== undefined) { if (!validPhoto(body.photo)) throw httpErr(400, 'الصورة غير صالحة أو كبيرة جداً'); if (u.profileDone) logChange(u, 'photo', u.photo ? '[صورة]' : '', '[صورة]', c); u.photo = body.photo; }
+    if (body.photo !== undefined) { if (!validPhoto(body.photo)) throw httpErr(400, 'الصورة غير صالحة أو كبيرة جداً'); if (u.profileDone) logChange(u, 'photo', u.photo ? '[صورة]' : '', '[صورة]', c); const old = u.photo; u.photo = putImg(body.photo) || u.photo; if (old !== u.photo) dropImg(old); }
     if (body.setup && !u.profileDone) {            // الإعداد الأول: اسم المستخدم الأول لا يُحتسب كتغيير
       const un = String(body.username || '').toLowerCase();
       if (!validUser(un)) throw httpErr(400, 'اسم المستخدم: 5 أحرف على الأقل، إنجليزي أو أرقام أو _ ويبدأ بحرف');
@@ -321,7 +322,7 @@ async function handleApi(req, res, url, body) {
   if (p === '/api/users/lookup' && m === 'GET') {
     authUser(req); const t = db.users.find(x => x.profileDone && x.status !== 'banned' && x.username === String(url.searchParams.get('username') || '').toLowerCase());
     if (!t) throw httpErr(404, 'لم يتم العثور على المستخدم');
-    const pr = t.prefs || {}; return send({ vf: t.verified ? 1 : 0, name: t.name, username: t.username, bio: (pr.bio || 'all') == 'all' ? t.bio || '' : '', photo: (pr.pp || 'all') == 'all' ? t.photo || '' : '' });
+    const pr = t.prefs || {}; return send({ vf: t.verified ? 1 : 0, name: t.name, username: t.username, bio: (pr.bio || 'all') == 'all' ? t.bio || '' : '', photo: (pr.pp || 'all') == 'all' ? getImg(t.photo) : '' });
   }
   if (p === '/api/me/prefs' && m === 'PATCH') { const u = authUser(req); u.prefs = sanitizePrefs(body, u.prefs || {}); save(); return send({ user: pubUser(u) }); }
   if (p === '/api/me/2fa' && m === 'POST') {
@@ -358,7 +359,7 @@ async function handleApi(req, res, url, body) {
   if (p === '/api/me/contacts' && m === 'GET') { const u = authUser(req); return send({ matches: contactMatches(u), total: (u.ch || []).length }); }
   if (p === '/api/me/contacts/photo' && m === 'GET') {
     const u = authUser(req), x = db.users.find(y => y.id === url.searchParams.get('id')); if (!x || !x.photo || !canSeePhoto(x, u)) return send({ photo: '' });
-    if (!(u.ch || []).includes(phHash(x.phone || '-'))) return send({ photo: '' }); return send({ photo: x.photo });
+    if (!(u.ch || []).includes(phHash(x.phone || '-'))) return send({ photo: '' }); return send({ photo: getImg(x.photo) });
   }
   if (p === '/api/me/contacts' && m === 'DELETE') { const u = authUser(req); u.ch = []; save(); return send({ ok: true }); }
   /* ---- الأشخاص القريبون: اشتراك اختياري، إحداثيات مقرّبة (~1كم)، مسافة تقريبية فقط، نصف قطر محافظة كاملة ---- */
@@ -398,15 +399,15 @@ async function handleApi(req, res, url, body) {
     if (!to || to.id === u.id || to.status === 'banned') throw httpErr(404, 'المستخدم غير موجود');
     if (img && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(img) || img.length > 250000)) throw httpErr(400, 'الصورة غير صالحة أو كبيرة جداً');
     if (!x.trim() && !img) throw httpErr(400, 'رسالة فارغة');
-    const msg = { seq: ++db.seq, id: rid(), from: u.id, to: to.id, x, img: img || undefined, at: now() };
+    const msg = { seq: ++db.seq, id: rid(), from: u.id, to: to.id, x, img: undefined, at: now() };
     const blocked = ((to.prefs || {}).blocked || []).includes('u_' + u.id);
-    if (!blocked) { db.msgs.push(msg); pushTo(to, u.name || 'همسة', x.trim() ? x.slice(0, 120) : '📷 صورة').catch(() => {}); }
+    if (!blocked) { if (img) msg.img = putImg(img); db.msgs.push(msg); pushTo(to, u.name || 'همسة', x.trim() ? x.slice(0, 120) : '📷 صورة').catch(() => {}); }
     save(); return send({ msg: { id: msg.id, seq: msg.seq, at: msg.at } });
   }
   if (p === '/api/msgs' && m === 'GET') {
     const u = authUser(req), since = parseInt(url.searchParams.get('since')) || 0;
     const L = []; for (let i = db.msgs.length - 1; i >= 0 && db.msgs[i].seq > since; i--) { const g = db.msgs[i]; if (g.from === u.id || g.to === u.id) L.unshift(g); }
-    const out = L.slice(0, 200), peers = {};
+    const out = L.slice(0, 200).map(g => g.img ? { ...g, img: imgUrl(g.img) } : g), peers = {};
     for (const g of out) { const id = g.from === u.id ? g.to : g.from; if (!peers[id]) { const x = db.users.find(y => y.id === id); if (x) peers[id] = { vf: x.verified ? 1 : 0, name: x.name, username: x.username, hp: x.photo && canSeePhoto(x, u) ? 1 : 0 }; } }
     return send({ msgs: out, peers, more: L.length > out.length });
   }
@@ -593,10 +594,35 @@ function fileDownload(res, url) {
   });
 }
 
+/* ===== وسائط دائمة (صور الرسائل والملفات الشخصية) خارج db.json ===== */
+const MEDIA_DIR = path.join(DATA_DIR, 'media'), MEXT = { jpeg: 'jpg', png: 'png', webp: 'webp' }, MCT = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+try { fs.mkdirSync(MEDIA_DIR, { recursive: true }); } catch (e) { }
+function putImg(d) {
+  const k = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+\/=]+)$/.exec(d || ''); if (!k) return null;
+  const f = crypto.randomBytes(18).toString('hex') + '.' + MEXT[k[1]]; fs.writeFileSync(path.join(MEDIA_DIR, f), Buffer.from(k[2], 'base64')); return 'm:' + f;
+}
+const IMC = new Map();
+function getImg(ref) {
+  if (!ref || !ref.startsWith('m:')) return ref || ''; let v = IMC.get(ref); if (v !== undefined) return v;
+  try { const e = ref.split('.').pop(); v = 'data:' + MCT[e] + ';base64,' + fs.readFileSync(path.join(MEDIA_DIR, ref.slice(2))).toString('base64'); } catch (e) { v = ''; }
+  if (IMC.size > 300) IMC.delete(IMC.keys().next().value); IMC.set(ref, v); return v;
+}
+const imgUrl = ref => ref && ref.startsWith('m:') ? '/m/' + ref.slice(2) : ref;
+function dropImg(ref) { if (ref && ref.startsWith('m:')) { IMC.delete(ref); fs.unlink(path.join(MEDIA_DIR, ref.slice(2)), () => { }); } }
+function mediaGet(res, url) {
+  const m = /^\/m\/([0-9a-f]{36}\.(jpg|png|webp))$/.exec(url.pathname); if (!m) { res.writeHead(404); return res.end('Not found'); }
+  fs.readFile(path.join(MEDIA_DIR, m[1]), (e, d) => {
+    if (e) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'content-type': MCT[m[2]], 'content-length': d.length, 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' }); res.end(d);
+  });
+}
+(function migrateMedia() { let n = 0; for (const u of db.users) if (u.photo && u.photo.startsWith('data:')) { const r = putImg(u.photo); if (r) { u.photo = r; n++; } } for (const g of db.msgs) if (g.img && g.img.startsWith('data:')) { const r = putImg(g.img); if (r) { g.img = r; n++; } } if (n) { console.log('media migrated', n); flush(); } })();
+
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'POST' && url.pathname === '/upload') return fileUpload(req, res, url);
   if (req.method === 'GET' && url.pathname.startsWith('/f/')) return fileDownload(res, url);
+  if (req.method === 'GET' && url.pathname.startsWith('/m/')) return mediaGet(res, url);
   if (url.pathname.startsWith('/api/')) {
     let raw = '', big = false;
     req.on('data', d => { raw += d; if (raw.length > (url.pathname === '/api/me/verify' ? 1800000 : 300000)) { big = true; req.destroy(); } });
