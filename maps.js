@@ -2,8 +2,8 @@
 const MB = { tk: null, p: null };
 const mbToken = () => MB.p || (MB.p = fetch('/api/map').then(r => r.json()).then(j => MB.tk = j.token || '').catch(() => MB.tk = ''));
 const mbLoad = () => MB.gl || (MB.gl = new Promise((ok, no) => {
-  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.css'; document.head.appendChild(l);
-  const s = document.createElement('script'); s.src = 'https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.js'; s.onload = ok; s.onerror = () => { MB.gl = null; no(); }; document.head.appendChild(s);
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.css'; document.head.appendChild(l);
+  const s = document.createElement('script'); s.src = 'https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.js'; s.onload = ok; s.onerror = () => { MB.gl = null; no(); }; document.head.appendChild(s);
 }));
 let mbMap = null;
 async function mbClose() { const o = $('#mp'); if (mbMap) { try { mbMap.remove(); } catch (e) { } mbMap = null; } o && o.remove(); }
