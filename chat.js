@@ -17,18 +17,30 @@ function xOpenMsg(id, i) {
   if (m.im) return xView(m.im, 'i', m.nm);
   if (m.vd) return xView(m.vd, 'v', m.nm);
   if (m.ll) { const q = m.ll[0] + ',' + m.ll[1]; return /Android/i.test(navigator.userAgent) ? (location.href = 'geo:' + q + '?q=' + q) : window.open('https://www.google.com/maps?q=' + q, '_blank'); }
-  if (m.fl) { if (!m.fu) return toast('الملف غير متاح'); return xOpenWith(m); }
+  if (m.fl) { if (!m.fu) return toast('هذا ملف تجريبي، أرسل ملفاً حقيقياً من المرفقات لفتحه'); return xOpenWith(m); }
 }
-/* فتح الملف عبر قائمة تطبيقات الهاتف (فتح عبر)؛ وإن لم تتوفر المشاركة: الطريقة السابقة */
-async function xOpenWith(m) {
-  const old = () => /^(application\/pdf|text\/|audio\/)/.test(m.ft || '') ? window.open(m.fu, '_blank') : xDl(m.fu, m.fl);
-  if (!navigator.canShare) return old();
-  try {
-    const b = await (await fetch(m.fu)).blob(), f = new File([b], m.fl, { type: m.ft || b.type || 'application/octet-stream' });
-    if (!navigator.canShare({ files: [f] })) return old();
-    await navigator.share({ files: [f] });
-  } catch (e) { if (e && e.name != 'AbortError') old(); }
+/* فتح الملف: قائمة خيارات (فتح / فتح عبر تطبيق / حفظ). كل زر يعمل داخل نفس الضغطة ليسمح به المتصفح */
+let XF = null;
+function xOpenWith(m) {
+  XF = m;
+  sheet(`<div style="padding:6px 20px 18px"><div style="display:flex;gap:12px;align-items:center;padding:4px 0 14px"><span class="ic" style="font-size:26px">📄</span><div style="min-width:0"><b style="display:block;overflow-wrap:anywhere">${esc(m.fl)}</b><small class="note">${esc(m.x || '')}</small></div></div>
+<button type="button" class="btn" style="margin-bottom:8px" onclick="xFileOpen()">فتح</button>
+<button type="button" class="btn" style="margin-bottom:8px;background:var(--sf);color:var(--tx)" onclick="xFileShare()">فتح عبر تطبيق آخر…</button>
+<button type="button" class="btn" style="background:var(--sf);color:var(--tx)" onclick="xFileSave()">حفظ في التنزيلات</button></div>`);
 }
+function xFileOpen() {
+  const m = XF; if (!m) return; const ext = (m.fl.split('.').pop() || '').toLowerCase(), viewable = /^(application\/pdf|text\/|audio\/|image\/)/.test(m.ft || '') || ext == 'pdf';
+  closeSh();
+  if (viewable) { const w = window.open(m.fu, '_blank'); if (w) return; }
+  xDl(m.fu, m.fl); toast('تم تنزيل الملف، افتحه من إشعار التنزيل أو تطبيق الملفات');
+}
+function xFileShare() {
+  const m = XF; if (!m) return;
+  const go = f => { if (navigator.canShare && navigator.canShare({ files: [f] })) { closeSh(); navigator.share({ files: [f] }).catch(() => { }); } else toast('الفتح عبر تطبيق آخر غير مدعوم في هذا المتصفح، استخدم «حفظ في التنزيلات»'); };
+  if (m.ff) return go(m.ff);
+  fetch(m.fu).then(r => r.blob()).then(b => go(new File([b], m.fl, { type: m.ft || b.type || 'application/octet-stream' }))).catch(() => toast('تعذّر فتح الملف'));
+}
+function xFileSave() { const m = XF; if (!m) return; closeSh(); xDl(m.fu, m.fl); }
 /* ---- ضغطة مطوّلة: القائمة ---- */
 function xChDeco(id) {
   const c = C.find(x => x.id == id); if (!c || c.k != 'c') return; const g = xChCfg(id);

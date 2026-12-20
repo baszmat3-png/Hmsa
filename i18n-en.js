@@ -793,6 +793,13 @@ const EN_DICT = {
   "مراسلة": "Message",
   "تم إيقاف الظهور للقريبين": "You are no longer visible nearby",
   "الموقع غير صالح": "Invalid location",
-  "تمت إعادة التوجيه": "Forwarded"
+  "تمت إعادة التوجيه": "Forwarded",
+  "فتح": "Open",
+  "فتح عبر تطبيق آخر…": "Open with another app…",
+  "حفظ في التنزيلات": "Save to Downloads",
+  "هذا ملف تجريبي، أرسل ملفاً حقيقياً من المرفقات لفتحه": "This is a demo file. Attach a real file to open it.",
+  "تم تنزيل الملف، افتحه من إشعار التنزيل أو تطبيق الملفات": "File downloaded. Open it from the download notification or your Files app.",
+  "الفتح عبر تطبيق آخر غير مدعوم في هذا المتصفح، استخدم «حفظ في التنزيلات»": "Opening with another app isn't supported in this browser. Use “Save to Downloads”.",
+  "تعذّر فتح الملف": "Couldn't open the file"
 };
 if(typeof module!=='undefined')module.exports=EN_DICT;
