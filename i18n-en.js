@@ -774,6 +774,25 @@ const EN_DICT = {
   "لا يمكنك إرسال هدية لنفسك": "You can't send a gift to yourself",
   "حدد المستلم": "Choose a recipient",
   "إرسال الهدية": "Send gift",
-  "لغة": "Language"
+  "لغة": "Language",
+  "تحويل إلى…": "Forward to…",
+  "البحث في المحادثات": "Search chats",
+  "الرسائل المحفوظة": "Saved Messages",
+  "التحويل إلى هنا للحفظ": "Forward here to save",
+  "لا توجد نتائج": "No results",
+  "القريبون منك": "People Nearby",
+  "اعثر على مستخدمين في محافظتك، الأقرب أولاً": "Find users in your province, nearest first",
+  "اعثر على الأشخاص القريبين منك": "Find people near you",
+  "يظهر لك مستخدمو همسة ضمن نحو 100 كم (مسافة محافظة كاملة)، الأقرب أولاً. عند التفعيل يُحفظ موقعك التقريبي بدقة نحو 1 كم فقط ويرى الآخرون المسافة التقريبية، لا موقعك الدقيق. لا يظهر لك أحد إلا إذا فعّل الميزة هو أيضاً، ويمكنك الإيقاف في أي وقت.": "You'll see Hamsa users within about 100 km (a whole province), nearest first. When enabled, only your approximate location (about 1 km accuracy) is stored and others see only an approximate distance, never your exact position. You only see people who also turned this on, and you can turn it off anytime.",
+  "تفعيل الظهور": "Turn on visibility",
+  "جارٍ تحديد الموقع…": "Locating…",
+  "الأقرب إليك": "Closest to you",
+  "لا يوجد أحد قريب منك الآن. سيظهر هنا كل من يفعّل الميزة ضمن محافظتك.": "Nobody is near you right now. Anyone in your province who turns this on will appear here.",
+  "جارٍ التحديث…": "Refreshing…",
+  "إيقاف الظهور للقريبين": "Stop appearing to nearby people",
+  "مراسلة": "Message",
+  "تم إيقاف الظهور للقريبين": "You are no longer visible nearby",
+  "الموقع غير صالح": "Invalid location",
+  "تمت إعادة التوجيه": "Forwarded"
 };
 if(typeof module!=='undefined')module.exports=EN_DICT;
