@@ -8,7 +8,7 @@ android {
 
     defaultConfig {
         applicationId 'com.hamsa.app'
-        minSdk 21
+        minSdk 23
         targetSdk 35
         // يرتفع رقم الإصدار تلقائياً في GitHub Actions (مطلوب لتحديثات Google Play)
         versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
@@ -43,5 +43,5 @@ android {
 }
 
 dependencies {
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+    implementation 'androidx.core:core:1.13.1'
 }

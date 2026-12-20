@@ -243,7 +243,10 @@ const gLogo='<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335
 function gFallback(){const b=$('#gbtn');if(b)b.innerHTML=`<button type="button" class="gb" onclick="toast('تسجيل الدخول عبر Google غير مفعّل بعد')">${gLogo}<span>المتابعة عبر Google</span></button>`}
 async function initGoogle(){const b=$('#gbtn');if(!b)return;if(GCID==null){try{GCID=(await api('/config')).google||''}catch(e){GCID=''}}
 if(!GCID)return gFallback();
+if(window.HamsaNative){b.innerHTML=`<button type="button" class="gb" onclick="gNative()">${gLogo}<span>المتابعة عبر Google</span></button>`;return}
 try{await new Promise((ok,no)=>{if(window.google&&google.accounts)return ok();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
 google.accounts.id.initialize({client_id:GCID,callback:gCb,ux_mode:'popup',auto_select:false});const w=Math.min(340,(b.clientWidth||340));
 google.accounts.id.renderButton(b,{theme:'outline',size:'large',text:'continue_with',shape:'pill',width:w,locale:'ar',logo_alignment:'center'})}catch(e){gFallback()}}
-async function gCb(r){if(BUSY)return;BUSY=1;try{const j=await api('/auth/google',{b:{credential:r.credential}});BUSY=0;if(j.need2fa){window.TF={tmp:j.tmp};return rep('twofa')}S.tk=j.token;applyMe(j.user);ST=[];if(j.user.profileDone){LS.set('hamsa_in','1');rep('chats')}else rep('profile')}catch(e){BUSY=0;er(e)}}
+function gNative(){const n=crypto.getRandomValues(new Uint8Array(16)),nonce=[...n].map(x=>x.toString(16).padStart(2,'0')).join('');LS.set('gnonce',nonce);HamsaNative.googleSignIn(GCID,nonce)}
+window.__hnGoogle=t=>{if(!t)return toast('تعذّر تسجيل الدخول عبر Google');gCb({credential:t,nonce:LS.get('gnonce')||''})};
+async function gCb(r){if(BUSY)return;BUSY=1;try{const j=await api('/auth/google',{b:{credential:r.credential,nonce:r.nonce}});BUSY=0;if(j.need2fa){window.TF={tmp:j.tmp};return rep('twofa')}S.tk=j.token;applyMe(j.user);ST=[];if(j.user.profileDone){LS.set('hamsa_in','1');rep('chats')}else rep('profile')}catch(e){BUSY=0;er(e)}}

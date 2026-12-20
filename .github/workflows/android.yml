@@ -54,6 +54,9 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
         run: gradle --no-daemon assembleRelease bundleRelease
 
+      - name: Print signing certificate SHA-1 (public info)
+        run: keytool -list -v -keystore "$RUNNER_TEMP/hamsa-release.jks" -alias hamsa -storepass "${{ secrets.KEYSTORE_PASSWORD }}" | grep -E "SHA1|SHA-1" | head -2
+
       - name: Verify APK signature
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)

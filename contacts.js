@@ -4,13 +4,19 @@ const CX={m:[],loaded:false,busy:0,q:''};
 const ctNat=raw=>{let d=String(raw||'').replace(/[^\d+]/g,'');if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('07'))d='964'+d.slice(1);else if(/^7\d{9}$/.test(d))d='964'+d;
  if(d.startsWith('9640'))d='964'+d.slice(4);return /^9647\d{9}$/.test(d)?d.slice(3):''};
 const ctHash=async n=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hamsa-ph:'+n));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
-const ctSupported=()=>'contacts' in navigator&&'ContactsManager' in window;
+const ctSupported=()=>!!window.HamsaNative||('contacts' in navigator&&'ContactsManager' in window);
+window.__hnCb={};window.__hnResolve=(id,r)=>{const f=window.__hnCb[id];if(f){delete window.__hnCb[id];f(r)}};
+const ctNativeRead=()=>new Promise((ok,no)=>{const id='c'+Date.now()+Math.random();window.__hnCb[id]=r=>r&&r.list?ok(r.list):no(r||{});HamsaNative.contacts(id)});
+async function ctNativeBook(){const list=await ctNativeRead(),book=[],seen=new Set();for(const c of list){const nm=(c.n||'').trim()||'بدون اسم';for(const t of c.t||[]){const n=ctNat(t);if(!n)continue;const h=await ctHash(n);if(seen.has(h))continue;seen.add(h);book.push({n:nm,h,p:'+964 '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6)})}}return book.slice(0,3000)}
+let ctAutoAt=0;async function ctAuto(force){if(!window.HamsaNative||!S.tk||!S.cperm||!HamsaNative.hasContacts())return;if(!force&&Date.now()-ctAutoAt<6e5)return;ctAutoAt=Date.now();try{S.pb=await ctNativeBook();save();await ctSync()}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)ctAuto()});setTimeout(()=>ctAuto(1),4000);
 const ctBook=()=>S.pb||[];
 const ctName=h=>{const e=ctBook().find(x=>x.h==h);return e?e.n:''};
 const ctPhoto={};
 
 async function ctPick(add){
  if(!ctSupported())return toast('متصفحك لا يدعم قراءة جهات الاتصال. استخدم Chrome على أندرويد أو أضف الأرقام يدوياً.');
+ if(window.HamsaNative){try{CX.busy=1;route();S.pb=await ctNativeBook();S.cperm=1;save();await ctSync()}catch(e){CX.busy=0;route();return toast(e&&e.error=='denied'?'لم يُسمح بالوصول لجهات الاتصال. فعّله من إعدادات الهاتف ← التطبيقات ← همسة':'تعذّر قراءة جهات الاتصال')}return}
  try{const sel=await navigator.contacts.select(['name','tel'],{multiple:true});if(!sel.length)return;
   CX.busy=1;route();const book=add?[...ctBook()]:[];const seen=new Set(book.map(x=>x.h));
   for(const c of sel){const nm=((c.name||[])[0]||'').trim()||'بدون اسم';for(const t of (c.tel||[])){const n=ctNat(t);if(!n)continue;const h=await ctHash(n);if(seen.has(h))continue;seen.add(h);book.push({n:nm,h,p:'+964 '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6)})}}
@@ -50,7 +56,7 @@ async function nfPoll(first){if(!S.tk||!LS.get('hamsa_in'))return;try{const j=aw
  const fresh=j.notifs.filter(n=>!n.seen&&!old.has(n.id));
  if(fresh.length){fresh.forEach(n=>{if(n.type=='gift'){toast(n.emoji+' '+n.name+' '+(S.lang=='en'?'sent you ':'أرسل لك ')+(S.lang=='en'&&n.giftEn?n.giftEn:n.gift));return}const nm=ctName(n.h)||n.name;toast('🎉 انضم '+nm+' إلى همسة');nfOS(nm)});CX.loaded=false;if(R=='contacts'||R=='chats')route()}
  else if(first&&R=='chats')route();if(R=='contacts'&&CX.loaded===false)ctLoad()}catch(e){}}
-function nfOS(nm){try{if(window.Notification&&Notification.permission=='granted'&&document.hidden&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('انضم '+nm+' إلى همسة',{body:'أحد جهات اتصالك صار على همسة',icon:'/icons/icon-192.png',badge:'/icons/favicon-32.png',tag:'join'}))}catch(e){}}
+function nfOS(nm){try{if(window.HamsaNative&&document.hidden){HamsaNative.notify('انضم '+nm+' إلى همسة','أحد جهات اتصالك صار على همسة','join');return}if(window.Notification&&Notification.permission=='granted'&&document.hidden&&navigator.serviceWorker)navigator.serviceWorker.ready.then(r=>r.showNotification('انضم '+nm+' إلى همسة',{body:'أحد جهات اتصالك صار على همسة',icon:'/icons/icon-192.png',badge:'/icons/favicon-32.png',tag:'join'}))}catch(e){}}
 async function nfRead(id){try{await api('/me/notifs/read',{b:id?{id}:{all:true}});(S.nf||[]).forEach(n=>{if(!id||n.id==id)n.seen=true});save();route()}catch(e){er(e)}}
 /* شريط انضمام الأصدقاء أعلى قائمة المحادثات */
 function nfTime(at){const d=new Date(at),n=new Date();if(d.toDateString()==n.toDateString())return d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});const y=new Date(n-864e5);if(d.toDateString()==y.toDateString())return 'أمس';return d.getDate()+' '+['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'][d.getMonth()]}

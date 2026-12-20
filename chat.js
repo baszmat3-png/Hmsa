@@ -36,6 +36,10 @@ const xIntent = m => { const u = new URL(m.su); return 'intent://' + u.host + u.
 async function xFileOpen(direct) {
   const m = XF; if (!m) return; const ext = (m.fl.split('.').pop() || '').toLowerCase(), viewable = /^(application\/pdf|text\/|audio\/|image\/)/.test(m.ft || '') || ext == 'pdf';
   if (!direct) closeSh();
+  if (window.HamsaNative && S.tk) {
+    const t0 = Date.now(); if (!m.su) toast('جارٍ الفتح…');
+    try { await xUpload(m); HamsaNative.openFile(m.su, m.sty, m.fl); return; } catch (e) { return toast((e && e.m) || 'تعذّر الفتح'); }
+  }
   if (xAndroid() && S.tk) {
     if (m.su) { location.href = xIntent(m); return; }
     const t0 = Date.now(); toast('جارٍ الفتح…');
@@ -51,7 +55,7 @@ function xFileShare() {
   if (m.ff) return go(m.ff);
   fetch(m.fu).then(r => r.blob()).then(b => go(new File([b], m.fl, { type: m.ft || b.type || 'application/octet-stream' }))).catch(() => toast('تعذّر فتح الملف'));
 }
-function xFileSave() { const m = XF; if (!m) return; closeSh(); xDl(m.fu, m.fl); }
+function xFileSave() { const m = XF; if (!m) return; closeSh(); if (window.HamsaNative && S.tk) { xUpload(m).then(() => HamsaNative.saveFile(m.su, m.fl)).catch(e => toast((e && e.m) || 'تعذّر الحفظ')); return; } xDl(m.fu, m.fl); }
 /* ---- ضغطة مطوّلة: القائمة ---- */
 function xChDeco(id) {
   const c = C.find(x => x.id == id); if (!c || c.k != 'c') return; const g = xChCfg(id);

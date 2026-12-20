@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>همسة</title>
+<style>body{font-family:system-ui,sans-serif;background:#12396b;color:#fff;text-align:center;padding:70px 24px}a{display:inline-block;margin-top:18px;padding:13px 30px;background:#fff;color:#12396b;border-radius:26px;text-decoration:none;font-weight:700}</style></head>
+<body><h2 id="m">جارٍ الرجوع إلى همسة…</h2><a id="b" href="#">العودة إلى همسة</a>
+<script>
+var h=new URLSearchParams(location.hash.slice(1)),t=h.get('id_token')||'',u='hamsa://google?id_token='+encodeURIComponent(t);
+document.getElementById('b').href=u;
+if(t){location.replace(u)}else{document.getElementById('m').textContent='تعذّر تسجيل الدخول عبر Google';document.getElementById('b').style.display='none'}
+</script></body></html>
