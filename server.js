@@ -210,7 +210,7 @@ function adminAuth(req) {
   if (!t || !e || e < Date.now()) throw httpErr(401, 'انتهت جلسة اللوحة');
 }
 function audit(action, target, meta) { db.audit.unshift({ id: rid(), by: 'المشرف', action, target, at: now(), meta: meta || null }); if (db.audit.length > 2000) db.audit.length = 2000; save(); }
-const adminUser = u => ({ id: u.id, name: u.name || '(لم يكمل الملف)', username: u.username || '', status: u.status || 'active', createdAt: u.createdAt, lastSeen: u.lastSeen, phone: maskPhone(u.phone), ips: u.ips.map(x => ({ ip: maskIp(x.ip), at: x.at })), devices: u.devices.map(d => ({ label: d.label, name: d.name, os: d.os, browser: d.browser, first: d.first, last: d.last })), cnt: { username: u.cnt.username || 0, phone: u.cnt.phone || 0 }, max: MAX_CHANGES, bio: u.bio || '', hasPhoto: !!u.photo });
+const adminUser = u => ({ verified: !!u.verified, vst: u.vf ? u.vf.st : '', push: (u.push || []).length > 0, id: u.id, name: u.name || '(لم يكمل الملف)', username: u.username || '', status: u.status || 'active', createdAt: u.createdAt, lastSeen: u.lastSeen, phone: maskPhone(u.phone), ips: u.ips.map(x => ({ ip: maskIp(x.ip), at: x.at })), devices: u.devices.map(d => ({ label: d.label, name: d.name, os: d.os, browser: d.browser, first: d.first, last: d.last })), cnt: { username: u.cnt.username || 0, phone: u.cnt.phone || 0 }, max: MAX_CHANGES, bio: u.bio || '', hasPhoto: !!u.photo });
 const maskVal = (f, v) => f === 'phone' ? maskPhone(v) : f === 'photo' ? '[صورة]' : v;
 
 async function handleApi(req, res, url, body) {
@@ -473,6 +473,30 @@ async function handleApi(req, res, url, body) {
       const u = db.users.find(x => x.id === body.uid); if (!u) throw httpErr(404, 'غير موجود');
       for (const k of ['f', 'b']) try { fs.unlinkSync(path.join(DATA_DIR, 'ids', u.id + '-' + k + '.txt')); } catch (e) { }
       audit('حذف صور الهوية', u.username || u.id); return send({ ok: true });
+    }
+    if (m === 'GET' && p === '/api/admin/stats') {
+      const day = 864e5, t0 = new Date(); t0.setHours(0, 0, 0, 0); const days = [...Array(7)].map((_, i) => +t0 - (6 - i) * day);
+      const bucket = iso => { const t = +new Date(iso); const i = days.findIndex((d, k) => t >= d && t < d + day); return i; };
+      const nu = Array(7).fill(0), nm = Array(7).fill(0), au = days.map(() => new Set());
+      db.users.forEach(u => { const i = bucket(u.createdAt); if (i >= 0) nu[i]++; });
+      db.msgs.forEach(g => { const i = bucket(g.at); if (i >= 0) { nm[i]++; au[i].add(g.from); } });
+      const dayAgo = Date.now() - day;
+      return send({ days, newUsers: nu, msgs: nm, senders: au.map(x => x.size), total: db.users.length, done: db.users.filter(u => u.profileDone).length, verified: db.users.filter(u => u.verified).length, pendingVf: db.users.filter(u => u.vf && u.vf.st === 'pending').length, banned: db.users.filter(u => u.status === 'banned').length, watch: db.users.filter(u => u.status === 'watch').length, active24: db.users.filter(u => u.lastSeen && +new Date(u.lastSeen) > dayAgo).length, push: db.users.filter(u => (u.push || []).length).length, msgsTotal: db.msgs.length, imgs: db.msgs.filter(g => g.img).length, chats: new Set(db.msgs.map(g => [g.from, g.to].sort().join())).size });
+    }
+    if (m === 'POST' && p === '/api/admin/users/verify') {
+      const u = db.users.find(x => x.id === body.id); if (!u) throw httpErr(404, 'غير موجود');
+      u.verified = !!body.on; if (u.verified) u.vf = { st: 'approved', at: now() }; else if (u.vf) u.vf = { st: 'rejected', at: now(), note: 'سُحب التوثيق' };
+      audit(u.verified ? 'توثيق حساب (مباشر)' : 'سحب توثيق', u.username || u.id); save(); return send({ ok: true });
+    }
+    if (m === 'POST' && p === '/api/admin/broadcast') {
+      const title = String(body.title || '').trim().slice(0, 60) || 'همسة', text = String(body.body || '').trim().slice(0, 200);
+      if (!text) throw httpErr(400, 'اكتب نص الإشعار');
+      if (!process.env.FIREBASE_SERVICE_ACCOUNT) throw httpErr(503, 'خدمة الإشعارات غير مفعّلة على الخادم');
+      if (!limit('bc', 3, 3600e3)) throw httpErr(429, 'الحد 3 إشعارات عامة في الساعة');
+      const to = db.users.filter(u => (u.push || []).length && u.status !== 'banned'); let n = 0;
+      audit('إشعار عام', title + ': ' + text.slice(0, 40), { count: to.length });
+      for (const u of to) { try { if (await pushTo(u, title, text)) n++; } catch (e) { } }
+      save(); return send({ ok: true, sent: n, targets: to.length });
     }
     if (m === 'GET' && p === '/api/admin/users') return send({ users: db.users.map(u => Object.assign(adminUser(u), { stars: bal(u) })), max: MAX_CHANGES });
     if (m === 'GET' && p === '/api/admin/changes') {
