@@ -124,7 +124,7 @@ const AR='ؐ-ًؚ-ٰٟۖ-ۭـ';
 function norm(s){const m={'5':'خ','3':'ع','7':'ح','9':'ق','0':'و','1':'ا','@':'ا','$':'س'};return String(s).replace(new RegExp('['+AR+']','g'),'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[0-9@$]/g,c=>m[c]).replace(/[^\u0621-\u064Aa-z]/gi,'').replace(/(.)\1+/g,'$1')}
 const hit=t=>{const n=norm(t);return WORDS.find(w=>n.includes(norm(w)))};
 let P='ov',OPEN={},sel=null,UF='all',UQ='',CF='all',CQ='';
-const PG=[['ov','نظرة عامة','ov'],['us','المستخدمون','us'],['cg','سجل التغييرات','cg'],['wa','ربط واتساب','wa'],['gr','المجموعات','gr'],['ch','الدردشات','ch'],['wd','الكلمات المحظورة','wd'],['im','فحص الصور','im'],['gf','الهدايا والنجوم','ov'],['lg','سجل التدقيق','lg'],['st','الإعدادات','st']];
+const PG=[['ov','نظرة عامة','ov'],['us','المستخدمون','us'],['cg','سجل التغييرات','cg'],['wa','ربط واتساب','wa'],['gr','المجموعات','gr'],['ch','الدردشات','ch'],['wd','الكلمات المحظورة','wd'],['im','فحص الصور','im'],['gf','الهدايا والنجوم','ov'],['vr','توثيق الحسابات','us'],['lg','سجل التدقيق','lg'],['st','الإعدادات','st']];
 const nF=()=>CH.reduce((a,c)=>a+c.ms.filter(m=>hit(m[1])).length,0);
 const nI=()=>IMG.filter(i=>i.st=='new').length;
 function nav(){$('#nav').innerHTML=`<div class="logo"><i>ه</i>همسة</div>`+PG.map(p=>`<button class="nv ${P==p[0]?'on':''}" onclick="go('${p[0]}')">${I(p[2])}${p[1]}${p[0]=='wd'&&nF()?`<b>${nF()}</b>`:''}${p[0]=='im'&&nI()?`<b>${nI()}</b>`:''}</button>`).join('')}
@@ -134,7 +134,17 @@ const sb=s=>({active:'<span class="tg n">نشط</span>',watch:'<span class="tg a
 const FL={name:'الاسم',bio:'النبذة',photo:'الصورة',username:'اسم المستخدم',phone:'رقم الهاتف',created:'إنشاء الحساب'};
 const allChanges=()=>CHG.map(c=>({...c,un:c.username})).concat(DEMO_OFF?[]:DCH).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 const chRow=c=>`<tr class="${c.demo?'dm':''}"><td style="white-space:nowrap">${esc(fmt(c.at))}</td><td><b>${esc(c.name)}</b><br><small class="mask" style="color:var(--mu)">@${esc(c.un)}</small>${c.demo?' <span class="tg">تجريبي</span>':''}</td><td><span class="tg ${c.field=='phone'||c.field=='username'?'a':''}">${esc(FL[c.field]||c.field)}</span></td><td>${c.field=='created'?'—':`<bdi class="mask">${esc(c.old||'—')}</bdi> ← <bdi class="mask">${esc(c.new)}</bdi>`}</td><td style="color:var(--mu)">${esc(c.device)}</td></tr>`;
+let VR=null,VRI={};
+async function vrLoad(){try{VR=(await adm('/verify')).list}catch(e){VR=[];fail(e)}draw()}
+async function vrShow(u){try{VRI[u]=await adm('/verify/img?uid='+u);draw()}catch(e){toast('تعذّر التحميل')}}
+async function vrDo(u,ok){let note='';if(!ok){note=prompt('سبب الرفض (يظهر للمستخدم)','الاسم لا يطابق الهوية')||'';}try{await adm('/verify/decide',{b:{uid:u,ok,note}});toast(ok?'تم التوثيق':'تم الرفض');delete VRI[u];VR=null;draw()}catch(e){toast('فشل')}}
+async function vrPurge(u){if(!confirm('حذف صور هذه الهوية نهائياً؟'))return;try{await adm('/verify/purge',{b:{uid:u}});delete VRI[u];VR=null;draw()}catch(e){toast('فشل')}}
 const V={
+vr(){if(VR===null){vrLoad();return '<div class="c">جارٍ التحميل…</div>'}
+const stn={pending:'قيد المراجعة',approved:'موثّق',rejected:'مرفوض'};
+return VR.length?VR.map(x=>{const im=VRI[x.uid];return `<div class="c" style="margin-bottom:12px"><div class="row"><b>${esc(x.name||'—')}</b><span class="hint">@${esc(x.username)} · ${esc(x.phone)}</span><span class="chip on">${stn[x.st]||x.st}</span></div><p class="hint">${esc(fmt(x.at))}${x.note?' · '+esc(x.note):''}</p>
+${im?`<div class="g g2"><div><p class="hint">الوجه الأمامي</p><img src="${im.front}" style="width:100%;border-radius:12px"></div><div><p class="hint">الوجه الخلفي</p><img src="${im.back}" style="width:100%;border-radius:12px"></div></div>`:''}
+<div class="row" style="margin-top:10px">${x.hasImg?`<button class="btn s" onclick="vrShow('${x.uid}')">${im?'تحديث':'عرض الهوية'}</button>`:'<span class="hint">لا توجد صور</span>'}${x.st!='approved'?`<button class="btn" onclick="vrDo('${x.uid}',true)">قبول وتوثيق</button>`:''}${x.st!='rejected'?`<button class="btn d" onclick="vrDo('${x.uid}',false)">${x.st=='approved'?'سحب التوثيق':'رفض'}</button>`:''}${x.hasImg?`<button class="btn s" onclick="vrPurge('${x.uid}')">حذف الصور</button>`:''}</div></div>`}).join(''):'<div class="c"><p class="hint">لا توجد طلبات توثيق بعد.</p></div>'},
 ov(){const d=[40,55,48,70,62,85,74],dy=['س','ح','ن','ث','ر','خ','ج'],td=CHG.filter(c=>Date.now()-new Date(c.at)<864e5).length;
 return `<div class="g g4"><div class="c st"><b>${RU.length}</b><span>حسابات مسجّلة فعليًا</span></div><div class="c st"><b>${td}</b><span>تغييرات آخر 24 ساعة</span></div><div class="c st al"><b>${nF()}</b><span>رسائل مخالفة (تجريبي)</span></div><div class="c st al"><b>${nI()}</b><span>صور بانتظار المراجعة (تجريبي)</span></div></div>
 <div class="g g2" style="margin-top:14px"><div class="c"><h3>مستخدمون جدد آخر 7 أيام (تجريبي)</h3><div class="bars" style="margin-bottom:26px">${d.map((h,i)=>`<i style="height:${h}%"><span>${dy[i]}</span></i>`).join('')}</div></div>

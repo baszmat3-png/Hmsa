@@ -5,7 +5,7 @@ const rmHM = at => new Date(at).toTimeString().slice(0, 5);
 function rmChat(cid, peer, p) {
   let c = C.find(x => x.id == cid);
   if (!c) { c = { id: cid, n: '', c: '#6c4df6', t: '', m: '', k: 'p', s: '', real: 1 }; C.unshift(c); }
-  if (p) { c.n = p.name || p.username || c.n || 'مستخدم'; c.s = p.username ? '@' + p.username : c.s; }
+  if (p) { const nm = p.name || p.username || 'مستخدم'; c.l = [...nm][0]; c.rn = nm; c.n = esc(nm) + (p.vf ? VB : ''); c.s = p.username ? '@' + p.username : c.s; }
   if (!M[cid]) M[cid] = [];
   return c;
 }
@@ -34,7 +34,7 @@ async function rmPoll() {
         ms.push(m); rmLast(c, m); changed = true;
         if (R == 'chat/' + cid && !document.hidden) { rmDraw(cid, m); rmRead(c); }
         else if (!out) {
-          if (RM.init || g.seq <= (S.rmr[cid] || 0)) { /* قديمة */ } else { c.u = (c.u || 0) + 1; if (!RM.init) toast((c.n || '') + ': ' + (g.x || '📷 صورة').slice(0, 40)); }
+          if (RM.init || g.seq <= (S.rmr[cid] || 0)) { /* قديمة */ } else { c.u = (c.u || 0) + 1; if (!RM.init) toast((c.rn || '') + ': ' + (g.x || '📷 صورة').slice(0, 40)); }
         }
         if (RM.init) S.rmr[cid] = g.seq;
         const i = C.indexOf(c); if (i > 0) { C.splice(i, 1); C.unshift(c); }
@@ -82,10 +82,10 @@ const rmV0 = V.chat;
 V.chat = function (id) { const c = C.find(x => x.id == id); if (c && c.real) rmRead(c); return rmV0(id); };
 function rmOpen(uid) {
   const m = CX.m.find(x => x.id == uid); if (!m) return; closeSh();
-  rmChat('u_' + uid, uid, { name: ctName(m.h) || m.name, username: m.username }); location.hash = '#/chat/u_' + uid;
+  rmChat('u_' + uid, uid, { name: ctName(m.h) || m.name, username: m.username, vf: m.vf }); location.hash = '#/chat/u_' + uid;
 }
 ctOpen = function (id) {
   const m = CX.m.find(x => x.id == id); if (!m) return; const nm = ctName(m.h) || m.name;
-  sheet(`<div style="padding:8px 20px 18px;text-align:center">${ctAv(m, nm).replace(/52/g, '84')}<h3 style="margin:10px 0 2px">${esc(nm)}</h3><p class="note" style="margin-bottom:14px">@${esc(m.username)}</p><button type="button" class="btn" onclick="rmOpen('${m.id}')">إرسال رسالة</button></div>`);
+  sheet(`<div style="padding:8px 20px 18px;text-align:center">${ctAv(m, nm).replace(/52/g, '84')}<h3 style="margin:10px 0 2px">${esc(nm)}${m.vf ? VB : ''}</h3><p class="note" style="margin-bottom:14px">@${esc(m.username)}</p><button type="button" class="btn" onclick="rmOpen('${m.id}')">إرسال رسالة</button></div>`);
 };
 setInterval(rmPoll, 3000); document.addEventListener('visibilitychange', () => { if (!document.hidden) rmPoll(); }); setTimeout(rmPoll, 800);

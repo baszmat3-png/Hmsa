@@ -111,7 +111,7 @@ function otpCheck(key, code) {
 /* ---------- المستخدمون ---------- */
 const httpErr = (s, m) => Object.assign(new Error(m), { status: s });
 const byPhone = p => db.users.find(u => u.phone === p);
-const pubUser = u => ({ id: u.id, lock: u.lock || null, xs: u.xs || null, phone: u.phone, name: u.name || '', username: u.username || '', bio: u.bio || '', photo: u.photo || '', profileDone: !!u.profileDone, left: { username: MAX_CHANGES - (u.cnt.username || 0), phone: MAX_CHANGES - (u.cnt.phone || 0) }, prefs: u.prefs || {}, tfa: !!u.tfa, email: u.email || '', passkey: !!u.pk });
+const pubUser = u => ({ vf: u.verified ? 1 : 0, vst: u.vf ? u.vf.st : '', vnote: u.vf && u.vf.st === 'rejected' ? u.vf.note || '' : '', id: u.id, lock: u.lock || null, xs: u.xs || null, phone: u.phone, name: u.name || '', username: u.username || '', bio: u.bio || '', photo: u.photo || '', profileDone: !!u.profileDone, left: { username: MAX_CHANGES - (u.cnt.username || 0), phone: MAX_CHANGES - (u.cnt.phone || 0) }, prefs: u.prefs || {}, tfa: !!u.tfa, email: u.email || '', passkey: !!u.pk });
 function touch(u, c) {
   const t = now(), dv = u.devices.find(d => d.label === devLabel(c) && d.browser === c.browser);
   if (dv) dv.last = t; else u.devices.unshift({ label: devLabel(c), name: c.device, os: c.os, browser: c.browser, ua: c.ua, first: t, last: t });
@@ -178,7 +178,7 @@ function contactMatches(u) {
   for (const x of db.users) {
     if (x === u || !x.profileDone || x.status === 'banned' || !x.phone) continue;
     const h = phHash(x.phone); if (!set.has(h)) continue;
-    out.push({ h, id: x.id, name: x.name, username: x.username, hp: x.photo && canSeePhoto(x, u) ? 1 : 0 });
+    out.push({ h, id: x.id, vf: x.verified ? 1 : 0, name: x.name, username: x.username, hp: x.photo && canSeePhoto(x, u) ? 1 : 0 });
   }
   return out;
 }
@@ -321,7 +321,7 @@ async function handleApi(req, res, url, body) {
   if (p === '/api/users/lookup' && m === 'GET') {
     authUser(req); const t = db.users.find(x => x.profileDone && x.status !== 'banned' && x.username === String(url.searchParams.get('username') || '').toLowerCase());
     if (!t) throw httpErr(404, 'لم يتم العثور على المستخدم');
-    const pr = t.prefs || {}; return send({ name: t.name, username: t.username, bio: (pr.bio || 'all') == 'all' ? t.bio || '' : '', photo: (pr.pp || 'all') == 'all' ? t.photo || '' : '' });
+    const pr = t.prefs || {}; return send({ vf: t.verified ? 1 : 0, name: t.name, username: t.username, bio: (pr.bio || 'all') == 'all' ? t.bio || '' : '', photo: (pr.pp || 'all') == 'all' ? t.photo || '' : '' });
   }
   if (p === '/api/me/prefs' && m === 'PATCH') { const u = authUser(req); u.prefs = sanitizePrefs(body, u.prefs || {}); save(); return send({ user: pubUser(u) }); }
   if (p === '/api/me/2fa' && m === 'POST') {
@@ -388,8 +388,17 @@ async function handleApi(req, res, url, body) {
     const u = authUser(req), since = parseInt(url.searchParams.get('since')) || 0;
     const L = []; for (let i = db.msgs.length - 1; i >= 0 && db.msgs[i].seq > since; i--) { const g = db.msgs[i]; if (g.from === u.id || g.to === u.id) L.unshift(g); }
     const out = L.slice(0, 200), peers = {};
-    for (const g of out) { const id = g.from === u.id ? g.to : g.from; if (!peers[id]) { const x = db.users.find(y => y.id === id); if (x) peers[id] = { name: x.name, username: x.username, hp: x.photo && canSeePhoto(x, u) ? 1 : 0 }; } }
+    for (const g of out) { const id = g.from === u.id ? g.to : g.from; if (!peers[id]) { const x = db.users.find(y => y.id === id); if (x) peers[id] = { vf: x.verified ? 1 : 0, name: x.name, username: x.username, hp: x.photo && canSeePhoto(x, u) ? 1 : 0 }; } }
     return send({ msgs: out, peers, more: L.length > out.length });
+  }
+  if (p === '/api/me/verify' && m === 'POST') {
+    const u = authUser(req); if (u.verified) throw httpErr(400, 'حسابك موثّق بالفعل'); if (u.vf && u.vf.st === 'pending') throw httpErr(400, 'طلبك قيد المراجعة');
+    if (!limit('vf:' + u.id, 3, 3600e3)) throw httpErr(429, 'محاولات كثيرة، حاول لاحقاً');
+    const ok = v => typeof v === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(v) && v.length <= 800000;
+    if (!ok(body.front) || !ok(body.back)) throw httpErr(400, 'صورة الهوية غير صالحة أو كبيرة جداً');
+    const dir = path.join(DATA_DIR, 'ids'); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, u.id + '-f.txt'), body.front); fs.writeFileSync(path.join(dir, u.id + '-b.txt'), body.back);
+    u.vf = { st: 'pending', at: now() }; save(); return send({ ok: true, vst: 'pending' });
   }
   if (p === '/api/me/notifs' && m === 'GET') { const u = authUser(req); return send({ notifs: (u.notifs || []).slice(0, 30) }); }
   if (p === '/api/me/notifs/read' && m === 'POST') { const u = authUser(req); (u.notifs || []).forEach(n => { if (body.all || n.id === body.id) n.seen = true; }); save(); return send({ ok: true }); }
@@ -429,6 +438,23 @@ async function handleApi(req, res, url, body) {
   }
   if (p.startsWith('/api/admin/')) {
     adminAuth(req);
+    if (m === 'GET' && p === '/api/admin/verify') return send({ list: db.users.filter(x => x.vf).map(x => ({ uid: x.id, name: x.name || '', username: x.username || '', phone: x.phone ? '+964 ' + x.phone : '', st: x.vf.st, at: x.vf.at, note: x.vf.note || '', verified: !!x.verified, hasImg: fs.existsSync(path.join(DATA_DIR, 'ids', x.id + '-f.txt')) })).sort((a, b) => (a.st === 'pending' ? 0 : 1) - (b.st === 'pending' ? 0 : 1) || String(b.at).localeCompare(a.at)) });
+    if (m === 'GET' && p === '/api/admin/verify/img') {
+      const u = db.users.find(x => x.id === url.searchParams.get('uid')); if (!u) throw httpErr(404, 'غير موجود');
+      const rd = k => { try { return fs.readFileSync(path.join(DATA_DIR, 'ids', u.id + '-' + k + '.txt'), 'utf8'); } catch (e) { return ''; } };
+      audit('عرض صور الهوية', u.username || u.id); return send({ front: rd('f'), back: rd('b') });
+    }
+    if (m === 'POST' && p === '/api/admin/verify/decide') {
+      const u = db.users.find(x => x.id === body.uid); if (!u || !u.vf) throw httpErr(404, 'غير موجود');
+      if (body.ok) { u.verified = true; u.vf = { st: 'approved', at: now() }; } else { u.verified = false; u.vf = { st: 'rejected', at: now(), note: String(body.note || '').slice(0, 120) }; }
+      audit(body.ok ? 'توثيق حساب' : 'رفض/سحب توثيق', u.username || u.id); save();
+      pushTo(u, 'همسة', body.ok ? '✅ تم توثيق حسابك' : 'تعذّر توثيق حسابك: ' + (u.vf.note || 'راجع الإعدادات')).catch(() => {}); return send({ ok: true });
+    }
+    if (m === 'POST' && p === '/api/admin/verify/purge') {
+      const u = db.users.find(x => x.id === body.uid); if (!u) throw httpErr(404, 'غير موجود');
+      for (const k of ['f', 'b']) try { fs.unlinkSync(path.join(DATA_DIR, 'ids', u.id + '-' + k + '.txt')); } catch (e) { }
+      audit('حذف صور الهوية', u.username || u.id); return send({ ok: true });
+    }
     if (m === 'GET' && p === '/api/admin/users') return send({ users: db.users.map(u => Object.assign(adminUser(u), { stars: bal(u) })), max: MAX_CHANGES });
     if (m === 'GET' && p === '/api/admin/changes') {
       const uid = url.searchParams.get('uid');
@@ -493,14 +519,14 @@ async function handleApi(req, res, url, body) {
 
 /* ---------- HTTP ---------- */
 function json(res, s, o) { const b = JSON.stringify(o); res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(b); }
-const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/chat.js': ['chat.js', 'text/javascript; charset=utf-8'], '/msgs.js': ['msgs.js', 'text/javascript; charset=utf-8'],
+const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/chat.js': ['chat.js', 'text/javascript; charset=utf-8'], '/msgs.js': ['msgs.js', 'text/javascript; charset=utf-8'], '/verify.js': ['verify.js', 'text/javascript; charset=utf-8'],
   '/gifts.js': ['gifts.js', 'text/javascript; charset=utf-8'], '/i18n.js': ['i18n.js', 'text/javascript; charset=utf-8'], '/i18n-en.js': ['i18n-en.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
 const PERMS = 'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)';
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname.startsWith('/api/')) {
     let raw = '', big = false;
-    req.on('data', d => { raw += d; if (raw.length > 300000) { big = true; req.destroy(); } });
+    req.on('data', d => { raw += d; if (raw.length > (url.pathname === '/api/me/verify' ? 1800000 : 300000)) { big = true; req.destroy(); } });
     req.on('end', async () => {
       if (big) return;
       try { let body = {}; if (raw) { try { body = JSON.parse(raw); } catch (e) { throw httpErr(400, 'طلب غير صالح'); } } await handleApi(req, res, url, body); }
