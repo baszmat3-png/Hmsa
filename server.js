@@ -22,7 +22,7 @@ const GIFT_SEED = [
   ['ring', 'خاتم', 'Ring', '💍', 500], ['car', 'سيارة', 'Sports car', '🏎️', 1000], ['crown', 'تاج', 'Crown', '👑', 2500]];
 if (!Array.isArray(db.gifts) || !db.gifts.length) db.gifts = GIFT_SEED.map((g, i) => ({ id: g[0], name: g[1], nameEn: g[2], emoji: g[3], price: g[4], enabled: true, sort: i + 1, sent: 0 }));
 db.giftLog = db.giftLog || [];
-const welcomeStars = () => Number.isInteger(db.welcomeStars) ? db.welcomeStars : 100;
+const welcomeStars = () => Number.isInteger(db.welcomeStars) ? db.welcomeStars : 1000;
 const bal = u => { if (!Number.isInteger(u.stars)) { u.stars = welcomeStars(); save(); } return u.stars; };
 let saveT = null, dirtyAt = 0;
 /* ----- PostgreSQL (اختياري: يُفعَّل بوجود DATABASE_URL، وإلا يُستخدم ملف db.json) ----- */
@@ -499,11 +499,12 @@ async function handleApi(req, res, url, body) {
 
   /* ===== لوحة التحكم ===== */
   if (m === 'POST' && p === '/api/admin/login') {
+    const logIn = (ok, why) => { if (!Array.isArray(db.adminLogins)) db.adminLogins = []; db.adminLogins.unshift({ id: rid(), at: now(), ok, why: why || '', ip: c.ip, device: [c.device, c.os, c.browser].filter(Boolean).join(' · ') || c.ua.slice(0, 80) }); if (db.adminLogins.length > 500) db.adminLogins.length = 500; save(); };
     if (!ADMIN_HASH) throw httpErr(503, 'لم يُضبط رمز دخول اللوحة على الخادم');
-    if (!limit('al:' + c.ip, 5, 15 * 60e3)) throw httpErr(429, 'محاولات كثيرة، حاول بعد 15 دقيقة');
-    if (!safeEq(sha('hamsa-admin:' + normCode(body.code)), ADMIN_HASH)) throw httpErr(401, 'رمز الدخول غير صحيح');
+    if (!limit('al:' + c.ip, 5, 15 * 60e3)) { logIn(false, 'محظور مؤقتاً بعد محاولات كثيرة'); throw httpErr(429, 'محاولات كثيرة، حاول بعد 15 دقيقة'); }
+    if (!safeEq(sha('hamsa-admin:' + normCode(body.code)), ADMIN_HASH)) { logIn(false, 'رمز غير صحيح'); throw httpErr(401, 'رمز الدخول غير صحيح'); }
     const t = crypto.randomBytes(32).toString('hex'); adminSess.set(sha(t), Date.now() + 12 * 3600e3);
-    audit('دخول إلى اللوحة', '-', { ip: maskIp(c.ip) });
+    logIn(true); audit('دخول إلى اللوحة', '-', { ip: maskIp(c.ip) });
     return send({ token: t });
   }
   if (p.startsWith('/api/admin/')) {
@@ -569,6 +570,13 @@ async function handleApi(req, res, url, body) {
       audit({ banned: 'حظر', watch: 'مراقبة', active: 'استعادة' }[body.status], '@' + (u.username || u.id));
       return send({ ok: true });
     }
+    if (m === 'GET' && p === '/api/admin/backups') return send({ list: bkList(), next: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString() });
+    if (m === 'POST' && p === '/api/admin/backups') { if (!limit('bk:man', 6, 3600e3)) throw httpErr(429, 'محاولات كثيرة، حاول لاحقاً'); const b = bkMake('manual'); audit('نسخة احتياطية يدوية', b.name); return send({ ok: true, backup: b }); }
+    if (m === 'GET' && p === '/api/admin/backups/download') {
+      const n = String(url.searchParams.get('name') || ''); if (!/^(auto|manual)-[0-9T-]+\.json\.gz$/.test(n)) throw httpErr(400, 'اسم غير صالح');
+      let buf; try { buf = fs.readFileSync(path.join(BK_DIR, n)); } catch (e) { throw httpErr(404, 'النسخة غير موجودة'); }
+      audit('تنزيل نسخة احتياطية', n); res.writeHead(200, { 'content-type': 'application/gzip', 'content-disposition': 'attachment; filename="hamsa-' + n + '"', 'content-length': buf.length, 'cache-control': 'no-store' }); return res.end(buf);
+    }
     if (m === 'GET' && p === '/api/admin/settings') return send({ demoOff: db.demoOff !== false });
     if (m === 'POST' && p === '/api/admin/demo') { db.demoOff = !!body.off; audit(db.demoOff ? 'حذف البيانات التجريبية من اللوحة' : 'استعادة البيانات التجريبية', '-'); save(); return send({ demoOff: db.demoOff }); }
     if (m === 'GET' && p === '/api/admin/gifts') return send({ gifts: db.gifts.slice().sort((x, y) => x.sort - y.sort), log: db.giftLog.slice(0, 200), stats: { sent: db.giftLog.length, stars: db.giftLog.reduce((a, x) => a + x.price, 0) }, welcome: welcomeStars() });
@@ -587,6 +595,7 @@ async function handleApi(req, res, url, body) {
       u.stars = Math.max(0, bal(u) + d); audit((d > 0 ? 'منح ' : 'خصم ') + Math.abs(d) + ' نجمة', '@' + (u.username || u.id)); save(); return send({ ok: true, stars: u.stars });
     }
     if (m === 'POST' && p === '/api/admin/stars/welcome') { const n = Number(body.n); if (!Number.isInteger(n) || n < 0 || n > 100000) throw httpErr(400, 'رقم غير صالح'); db.welcomeStars = n; audit('هدية النجوم للمستخدمين الجدد', n + ' نجمة'); save(); return send({ ok: true }); }
+    if (m === 'GET' && p === '/api/admin/logins') return send({ list: (db.adminLogins || []).slice(0, 200) });
     if (m === 'GET' && p === '/api/admin/audit') return send({ audit: db.audit.slice(0, 300) });
     if (m === 'GET' && p === '/api/admin/wa') { const w = db.wa; return send({ enabled: w.enabled, provider: w.provider, url: w.url, keyMask: w.key ? w.key.slice(0, 4) + '••••••••' + w.key.slice(-4) : '', hasKey: !!w.key, sender: w.sender, otp: w.otp, log: db.waLog.slice(0, 30) }); }
     if (m === 'PUT' && p === '/api/admin/wa') {
@@ -630,6 +639,28 @@ function liveStream(req, res) {
   const hb = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { } }, 20000);
   req.on('close', () => { clearInterval(hb); set.delete(res); if (!set.size) LIVE.delete(u.id); });
 }
+
+/* ---- النسخ الاحتياطي: تلقائي كل شهر + يدوي من اللوحة ---- */
+const BK_DIR = path.join(DATA_DIR, 'backups'), BK_KEEP_AUTO = 12, BK_KEEP_MAN = 10;
+try { fs.mkdirSync(BK_DIR, { recursive: true }); } catch (e) { }
+const bkInfo = n => { const f = path.join(BK_DIR, n), st = fs.statSync(f); return { name: n, kind: n.startsWith('auto-') ? 'auto' : 'manual', size: st.size, at: st.mtime.toISOString() }; };
+const bkList = () => { try { return fs.readdirSync(BK_DIR).filter(n => /^(auto|manual)-[0-9T-]+\.json\.gz$/.test(n)).map(bkInfo).sort((a, b) => b.at.localeCompare(a.at)); } catch (e) { return []; } };
+function bkMake(kind) {
+  const d = new Date(), ym = d.toISOString().slice(0, 7), stamp = kind === 'auto' ? ym : d.toISOString().slice(0, 16).replace(/[:]/g, '');
+  const name = kind + '-' + stamp + '.json.gz', f = path.join(BK_DIR, name), t = f + '.tmp';
+  const snap = JSON.stringify({ app: 'hamsa', at: d.toISOString(), kind, counts: { users: db.users.length, msgs: db.msgs.length }, db });
+  fs.writeFileSync(t, zlib.gzipSync(snap, { level: 9 })); fs.renameSync(t, f);
+  for (const k of ['auto', 'manual']) { const old = bkList().filter(x => x.kind === k).slice(k === 'auto' ? BK_KEEP_AUTO : BK_KEEP_MAN); for (const o of old) try { fs.unlinkSync(path.join(BK_DIR, o.name)); } catch (e) { } }
+  return bkInfo(name);
+}
+function bkAuto() {
+  try {
+    const ym = new Date().toISOString().slice(0, 7);
+    if (bkList().some(x => x.kind === 'auto' && x.name === 'auto-' + ym + '.json.gz')) return;
+    const b = bkMake('auto'); audit('نسخة احتياطية شهرية تلقائية', b.name); console.log('backup', b.name, b.size);
+  } catch (e) { console.error('backup failed', e.message); }
+}
+setTimeout(bkAuto, 60e3).unref(); setInterval(bkAuto, 6 * 3600e3).unref();
 
 /* ---- ملفات مؤقتة للفتح عبر تطبيقات الهاتف (PDF/Word/Excel): رابط عشوائي غير قابل للتخمين، يُحذف بعد 24 ساعة ---- */
 const UP_DIR = path.join(DATA_DIR, 'files'), UP_MAX = 25 * 1048576, UP_TTL = 24 * 3600e3;
