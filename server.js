@@ -14,7 +14,7 @@ const DEMO_OTP = process.env.DEMO_OTP !== '0'; // يُرجع الرمز في ا�
 const ADMIN_HASH = (process.env.ADMIN_CODE_HASH || '').toLowerCase();
 
 /* ---------- التخزين ---------- */
-let db = { users: [], changes: [], audit: [], waLog: [], wa: { enabled: false, provider: 'wpsender', url: '', key: '', sender: '', otp: true } };
+let db = { msgs: [], seq: 0, users: [], changes: [], audit: [], waLog: [], wa: { enabled: false, provider: 'wpsender', url: '', key: '', sender: '', otp: true } };
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); db = Object.assign(db, JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))); } catch (e) { /* أول تشغيل */ }
 const GIFT_SEED = [
   ['rose', 'وردة', 'Rose', '🌹', 10], ['heart', 'قلب', 'Heart', '❤️', 25], ['teddy', 'دبدوب', 'Teddy bear', '🧸', 50], ['cake', 'كعكة', 'Cake', '🎂', 75],
@@ -373,6 +373,24 @@ async function handleApi(req, res, url, body) {
     if (rcp) { rcp.notifs = rcp.notifs || []; rcp.notifs.unshift({ id: rid(), type: 'gift', uid: u.id, name: u.name || '', emoji: g.emoji, gift: g.name, giftEn: g.nameEn, stars: g.price, at: now(), seen: false }); rcp.notifs.length = Math.min(rcp.notifs.length, 50); pushTo(rcp, 'هدية جديدة ' + g.emoji, (u.name || 'أحدهم') + ' أرسل لك ' + g.name); }
     save(); return send({ ok: true, stars: u.stars });
   }
+  if (p === '/api/msgs' && m === 'POST') {
+    const u = authUser(req); if (!limit('ms:' + u.id, 60, 60e3)) throw httpErr(429, 'رسائل كثيرة، تمهّل قليلاً');
+    const to = db.users.find(x => x.id === String(body.to)), x = String(body.x || '').slice(0, 2000), img = body.img ? String(body.img) : '';
+    if (!to || to.id === u.id || to.status === 'banned') throw httpErr(404, 'المستخدم غير موجود');
+    if (img && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(img) || img.length > 250000)) throw httpErr(400, 'الصورة غير صالحة أو كبيرة جداً');
+    if (!x.trim() && !img) throw httpErr(400, 'رسالة فارغة');
+    const msg = { seq: ++db.seq, id: rid(), from: u.id, to: to.id, x, img: img || undefined, at: now() };
+    const blocked = ((to.prefs || {}).blocked || []).includes('u_' + u.id);
+    if (!blocked) { db.msgs.push(msg); pushTo(to, u.name || 'همسة', x.trim() ? x.slice(0, 120) : '📷 صورة').catch(() => {}); }
+    save(); return send({ msg: { id: msg.id, seq: msg.seq, at: msg.at } });
+  }
+  if (p === '/api/msgs' && m === 'GET') {
+    const u = authUser(req), since = parseInt(url.searchParams.get('since')) || 0;
+    const L = []; for (let i = db.msgs.length - 1; i >= 0 && db.msgs[i].seq > since; i--) { const g = db.msgs[i]; if (g.from === u.id || g.to === u.id) L.unshift(g); }
+    const out = L.slice(0, 200), peers = {};
+    for (const g of out) { const id = g.from === u.id ? g.to : g.from; if (!peers[id]) { const x = db.users.find(y => y.id === id); if (x) peers[id] = { name: x.name, username: x.username, hp: x.photo && canSeePhoto(x, u) ? 1 : 0 }; } }
+    return send({ msgs: out, peers, more: L.length > out.length });
+  }
   if (p === '/api/me/notifs' && m === 'GET') { const u = authUser(req); return send({ notifs: (u.notifs || []).slice(0, 30) }); }
   if (p === '/api/me/notifs/read' && m === 'POST') { const u = authUser(req); (u.notifs || []).forEach(n => { if (body.all || n.id === body.id) n.seen = true; }); save(); return send({ ok: true }); }
   if (p === '/api/me/push' && m === 'POST') {
@@ -475,7 +493,7 @@ async function handleApi(req, res, url, body) {
 
 /* ---------- HTTP ---------- */
 function json(res, s, o) { const b = JSON.stringify(o); res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(b); }
-const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/chat.js': ['chat.js', 'text/javascript; charset=utf-8'],
+const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/chat.js': ['chat.js', 'text/javascript; charset=utf-8'], '/msgs.js': ['msgs.js', 'text/javascript; charset=utf-8'],
   '/gifts.js': ['gifts.js', 'text/javascript; charset=utf-8'], '/i18n.js': ['i18n.js', 'text/javascript; charset=utf-8'], '/i18n-en.js': ['i18n-en.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
 const PERMS = 'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)';
 http.createServer((req, res) => {
