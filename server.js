@@ -449,9 +449,11 @@ async function handleApi(req, res, url, body) {
     if (!x.trim() && !img) throw httpErr(400, 'رسالة فارغة');
     const msg = { seq: ++db.seq, id: rid(), from: u.id, to: to.id, x, img: undefined, at: now() };
     const blocked = ((to.prefs || {}).blocked || []).includes('u_' + u.id);
-    if (!blocked) { if (img) msg.img = putImg(img); db.msgs.push(msg); pushTo(to, u.name || 'همسة', x.trim() ? x.slice(0, 120) : '📷 صورة').catch(() => {}); }
+    if (!blocked) { if (img) msg.img = putImg(img); db.msgs.push(msg); liveSend(to.id, 'm'); pushTo(to, u.name || 'همسة', x.trim() ? x.slice(0, 120) : '📷 صورة').catch(() => {}); }
+    liveSend(u.id, 'm');
     save(); return send({ msg: { id: msg.id, seq: msg.seq, at: msg.at } });
   }
+  if (p === '/api/typing' && m === 'POST') { const u = authUser(req); if (limit('ty:' + u.id, 20, 10e3) && db.users.some(x => x.id === body.to)) liveSend(String(body.to), 't', u.id); return send({ ok: true }); }
   if (p === '/api/msgs' && m === 'GET') {
     const u = authUser(req), since = parseInt(url.searchParams.get('since')) || 0;
     const L = []; for (let i = db.msgs.length - 1; i >= 0 && db.msgs[i].seq > since; i--) { const g = db.msgs[i]; if (g.from === u.id || g.to === u.id) L.unshift(g); }
@@ -615,6 +617,20 @@ const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': 
   '/gifts.js': ['gifts.js', 'text/javascript; charset=utf-8'], '/nearby.js': ['nearby.js', 'text/javascript; charset=utf-8'], '/thumbs.js': ['thumbs.js', 'text/javascript; charset=utf-8'],
   '/vendor/pdf.min.mjs': ['vendor/pdf.min.mjs', 'text/javascript; charset=utf-8'], '/vendor/pdf.worker.min.mjs': ['vendor/pdf.worker.min.mjs', 'text/javascript; charset=utf-8'], '/vendor/jszip.min.js': ['vendor/jszip.min.js', 'text/javascript; charset=utf-8'], '/i18n.js': ['i18n.js', 'text/javascript; charset=utf-8'], '/i18n-en.js': ['i18n-en.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
 const PERMS = 'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)';
+/* ---- البث اللحظي (SSE): الرسائل والكتابة تصل فور حدوثها بدل الاستطلاع الدوري ---- */
+const LIVE = new Map();
+function liveSend(uid, ev, data) { const set = LIVE.get(uid); if (!set) return; for (const r of set) { try { r.write('event: ' + ev + '\ndata: ' + (data || '1') + '\n\n'); } catch (e) { } } }
+function liveStream(req, res) {
+  let u; try { u = authUser(req); } catch (e) { return json(res, 401, { error: 'غير مصرح' }); }
+  let set = LIVE.get(u.id); if (!set) LIVE.set(u.id, set = new Set());
+  if (set.size >= 5) { const old = set.values().next().value; try { old.end(); } catch (e) { } set.delete(old); }
+  req.socket.setTimeout(0); req.socket.setNoDelay(true);
+  res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no', 'x-content-type-options': 'nosniff' });
+  res.write('retry: 2000\n\nevent: ready\ndata: 1\n\n'); set.add(res);
+  const hb = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { } }, 20000);
+  req.on('close', () => { clearInterval(hb); set.delete(res); if (!set.size) LIVE.delete(u.id); });
+}
+
 /* ---- ملفات مؤقتة للفتح عبر تطبيقات الهاتف (PDF/Word/Excel): رابط عشوائي غير قابل للتخمين، يُحذف بعد 24 ساعة ---- */
 const UP_DIR = path.join(DATA_DIR, 'files'), UP_MAX = 25 * 1048576, UP_TTL = 24 * 3600e3;
 const MIMES = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8', zip: 'application/zip', rar: 'application/vnd.rar', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', mp4: 'video/mp4' };
@@ -670,6 +686,7 @@ function migrateMedia() { let n = 0; for (const u of db.users) if (u.photo && u.
 
 const srv = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (req.method === 'GET' && url.pathname === '/api/stream') return liveStream(req, res);
   if (req.method === 'POST' && url.pathname === '/upload') return fileUpload(req, res, url);
   if (req.method === 'GET' && url.pathname.startsWith('/f/')) return fileDownload(res, url);
   if (req.method === 'GET' && url.pathname.startsWith('/m/')) return mediaGet(res, url);

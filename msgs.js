@@ -19,7 +19,7 @@ function rmDraw(id, m) {
 }
 function rmRead(c) { if (c.ls) { S.rmr = S.rmr || {}; if (S.rmr[c.id] != c.ls) { S.rmr[c.id] = c.ls; save(); } } c.u = 0; }
 async function rmPoll() {
-  const me = S.me && S.me.id; if (!S.tk || !me || RM.busy || document.hidden) return; RM.busy = 1;
+  const me = S.me && S.me.id; if (!S.tk || !me || document.hidden) return; if (RM.busy) { RM.again = 1; return; } RM.busy = 1;
   try {
     if (RM.uid != me) { rmPurge(); RM.seq = 0; RM.uid = me; RM.init = !S.rmr; if (!S.rmr) S.rmr = {}; }
     let changed = false, more = true;
@@ -44,7 +44,7 @@ async function rmPoll() {
     if (RM.init) { RM.init = false; save(); }
     if (changed && R == 'chats') route();
   } catch (e) { /* يُعاد المحاولة */ }
-  RM.busy = 0;
+  RM.busy = 0; if (RM.again) { RM.again = 0; rmPoll(); }
 }
 async function rmPost(id, o) {
   const c = rmChat(id), m = { out: 1, x: o.x || '', im: o.img, t: now(), ck: 1, pend: 1 }; const ll = rmLL(o.x); if (ll) m.ll = ll;
@@ -89,4 +89,31 @@ ctOpen = function (id) {
   const m = CX.m.find(x => x.id == id); if (!m) return; const nm = ctName(m.h) || m.name;
   sheet(`<div style="padding:8px 20px 18px;text-align:center">${ctAv(m, nm).replace(/52/g, '84')}<h3 style="margin:10px 0 2px">${esc(nm)}${m.vf ? VB : ''}</h3><p class="note" style="margin-bottom:14px">@${esc(m.username)}</p><button type="button" class="btn" onclick="rmOpen('${m.id}')">إرسال رسالة</button></div>`);
 };
-setInterval(rmPoll, 3000); document.addEventListener('visibilitychange', () => { if (!document.hidden) rmPoll(); }); setTimeout(rmPoll, 800);
+/* ---- لحظي: بث SSE عبر fetch (يحمل رأس التفويض)، مع استطلاع احتياطي بطيء ---- */
+const RS = { ctl: null, up: 0, bo: 1000, tick: 0, ty: 0 };
+function rsEvent(b) {
+  let ev = 'message', data = ''; for (const l of b.split('\n')) { if (l.startsWith('event:')) ev = l.slice(6).trim(); else if (l.startsWith('data:')) data = l.slice(5).trim(); }
+  if (ev == 'm') rmPoll(); else if (ev == 't') rsTyping(data); else if (ev == 'ready') { RS.up = 1; RS.bo = 1000; rmPoll(); }
+}
+async function rsConnect() {
+  if (!S.tk || RS.ctl) return; const ctl = new AbortController(); RS.ctl = ctl;
+  try {
+    const r = await fetch('/api/stream', { headers: { authorization: 'Bearer ' + S.tk }, signal: ctl.signal }); if (!r.ok || !r.body) throw 0;
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (; ;) { const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i; while ((i = buf.indexOf('\n\n')) >= 0) { const blk = buf.slice(0, i); buf = buf.slice(i + 2); rsEvent(blk); } }
+  } catch (e) { }
+  RS.up = 0; RS.ctl = null; if (S.tk) setTimeout(rsConnect, RS.bo = Math.min(RS.bo * 2, 15000));
+}
+function rsTyping(uid) {
+  if (R != 'chat/u_' + uid) return; const sm = document.querySelector('.hd .t small'); if (!sm) return;
+  if (!RS.ty) RS.old = sm.textContent; sm.textContent = S.lang == 'en' ? 'typing…' : 'يكتب…'; sm.style.color = 'var(--p)'; clearTimeout(RS.ty);
+  RS.ty = setTimeout(() => { RS.ty = 0; const s2 = document.querySelector('.hd .t small'); if (s2) { s2.textContent = RS.old; s2.style.color = ''; } }, 3500);
+}
+let rsLast = 0;
+document.addEventListener('input', e => {
+  if (!e.target || e.target.id != 'inp' || !/^chat\/u_/.test(R) || Date.now() - rsLast < 2500) return; rsLast = Date.now();
+  api('/typing', { b: { to: R.slice(7) } }).catch(() => { });
+});
+setInterval(() => { if (S.tk && !RS.ctl) rsConnect(); if (!S.tk && RS.ctl) { RS.ctl.abort(); } if (!RS.up || ++RS.tick % 10 == 0) rmPoll(); }, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { rmPoll(); if (!RS.ctl) rsConnect(); } });
+setTimeout(rmPoll, 800); setTimeout(rsConnect, 300);
