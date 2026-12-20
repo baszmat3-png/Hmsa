@@ -16,8 +16,18 @@ function xOpenMsg(id, i) {
   const m = xMsg(id, i); if (!m) return;
   if (m.im) return xView(m.im, 'i', m.nm);
   if (m.vd) return xView(m.vd, 'v', m.nm);
-  if (m.ll) return window.open('https://www.google.com/maps?q=' + m.ll[0] + ',' + m.ll[1], '_blank');
-  if (m.fl) { if (!m.fu) return toast('الملف غير متاح'); return /^(application\/pdf|text\/|audio\/)/.test(m.ft || '') ? window.open(m.fu, '_blank') : xDl(m.fu, m.fl); }
+  if (m.ll) { const q = m.ll[0] + ',' + m.ll[1]; return /Android/i.test(navigator.userAgent) ? (location.href = 'geo:' + q + '?q=' + q) : window.open('https://www.google.com/maps?q=' + q, '_blank'); }
+  if (m.fl) { if (!m.fu) return toast('الملف غير متاح'); return xOpenWith(m); }
+}
+/* فتح الملف عبر قائمة تطبيقات الهاتف (فتح عبر)؛ وإن لم تتوفر المشاركة: الطريقة السابقة */
+async function xOpenWith(m) {
+  const old = () => /^(application\/pdf|text\/|audio\/)/.test(m.ft || '') ? window.open(m.fu, '_blank') : xDl(m.fu, m.fl);
+  if (!navigator.canShare) return old();
+  try {
+    const b = await (await fetch(m.fu)).blob(), f = new File([b], m.fl, { type: m.ft || b.type || 'application/octet-stream' });
+    if (!navigator.canShare({ files: [f] })) return old();
+    await navigator.share({ files: [f] });
+  } catch (e) { if (e && e.name != 'AbortError') old(); }
 }
 /* ---- ضغطة مطوّلة: القائمة ---- */
 function xChDeco(id) {
