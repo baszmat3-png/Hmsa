@@ -76,7 +76,7 @@ V.chats = function () {
   });
   const pin = id => (C.find(c => c.id == id) || {}).pin ? 1 : 0;
   rows.sort((a, b) => pin(b[0]) - pin(a[0]));
-  return h.replace('<div class="body">', '<div class="body">' + (rows.map(r => r[1]).join('') || '<div class="empty">لا توجد محادثات</div>'));
+  return h.replace('<div class="body">', '<div class="body">' + (rows.map(r => r[1]).join('') || (h.includes('لا توجد محادثات') ? '' : '<div class="empty">لا توجد محادثات</div>')));
 };
 
 function xCst(c, o) { Object.assign(c, o); S.cst = S.cst || {}; S.cst[c.id] = { ...(S.cst[c.id] || {}), ...o }; save(); }

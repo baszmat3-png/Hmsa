@@ -86,6 +86,7 @@ const EN_DICT = {
   "قنوات": "Channels",
   "بوتات": "Bots",
   "لا توجد محادثات": "No chats",
+  "لا توجد مكالمات": "No calls",
   "محادثة جديدة": "New chat",
   "محوّلة من": "Forwarded from",
   "أنت": "You",

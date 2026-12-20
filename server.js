@@ -569,7 +569,7 @@ async function handleApi(req, res, url, body) {
       audit({ banned: 'حظر', watch: 'مراقبة', active: 'استعادة' }[body.status], '@' + (u.username || u.id));
       return send({ ok: true });
     }
-    if (m === 'GET' && p === '/api/admin/settings') return send({ demoOff: !!db.demoOff });
+    if (m === 'GET' && p === '/api/admin/settings') return send({ demoOff: db.demoOff !== false });
     if (m === 'POST' && p === '/api/admin/demo') { db.demoOff = !!body.off; audit(db.demoOff ? 'حذف البيانات التجريبية من اللوحة' : 'استعادة البيانات التجريبية', '-'); save(); return send({ demoOff: db.demoOff }); }
     if (m === 'GET' && p === '/api/admin/gifts') return send({ gifts: db.gifts.slice().sort((x, y) => x.sort - y.sort), log: db.giftLog.slice(0, 200), stats: { sent: db.giftLog.length, stars: db.giftLog.reduce((a, x) => a + x.price, 0) }, welcome: welcomeStars() });
     if (m === 'POST' && p === '/api/admin/gifts') {
