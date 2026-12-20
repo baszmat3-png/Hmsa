@@ -21,16 +21,11 @@ function xOpenMsg(id, i) {
 }
 /* فتح الملف: قائمة خيارات (فتح / فتح عبر تطبيق / حفظ). كل زر يعمل داخل نفس الضغطة ليسمح به المتصفح */
 let XF = null;
-function xOpenWith(m) {
-  XF = m;
-  sheet(`<div style="padding:6px 20px 18px"><div style="display:flex;gap:12px;align-items:center;padding:4px 0 14px"><span class="ic" style="font-size:26px">📄</span><div style="min-width:0"><b style="display:block;overflow-wrap:anywhere">${esc(m.fl)}</b><small class="note">${esc(m.x || '')}</small></div></div>
-<button type="button" class="btn" style="margin-bottom:8px" onclick="xFileOpen()">فتح</button>
-<button type="button" class="btn" style="margin-bottom:8px;background:var(--sf);color:var(--tx)" onclick="xFileShare()">فتح عبر تطبيق آخر…</button>
-<button type="button" class="btn" style="background:var(--sf);color:var(--tx)" onclick="xFileSave()">حفظ في التنزيلات</button></div>`);
-}
-function xFileOpen() {
+/* الضغط على الملف يفتحه مباشرة بلا قائمة */
+function xOpenWith(m) { XF = m; xFileOpen(true); }
+function xFileOpen(direct) {
   const m = XF; if (!m) return; const ext = (m.fl.split('.').pop() || '').toLowerCase(), viewable = /^(application\/pdf|text\/|audio\/|image\/)/.test(m.ft || '') || ext == 'pdf';
-  closeSh();
+  if (!direct) closeSh();
   if (viewable) { const w = window.open(m.fu, '_blank'); if (w) return; }
   xDl(m.fu, m.fl); toast('تم تنزيل الملف، افتحه من إشعار التنزيل أو تطبيق الملفات');
 }
