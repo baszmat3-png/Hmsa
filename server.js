@@ -83,6 +83,8 @@ const now = () => new Date().toISOString();
 const safeEq = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
 /* ---------- معلومات العميل ---------- */
+const MODELS = { 'CLK-LX1': 'Honor X7b', 'CLK-LX2': 'Honor X7b', 'CLK-LX3': 'Honor X7b', 'ALI-NX1': 'Honor X9b', 'ALI-NX2': 'Honor X9b', 'STK-LX1': 'Honor 9X', 'SM-S918B': 'Galaxy S23 Ultra', 'SM-S911B': 'Galaxy S23', 'SM-S928B': 'Galaxy S24 Ultra', 'SM-S921B': 'Galaxy S24', 'SM-S908B': 'Galaxy S22 Ultra', 'SM-A546B': 'Galaxy A54 5G', 'SM-A346B': 'Galaxy A34 5G', 'SM-A536B': 'Galaxy A53 5G' };
+const prettyModel = t => String(t || '').replace(/(?<![(\w-])([A-Z]{2,3}-[A-Z]{1,2}\d{1,3}[A-Z]?)(?![)\w-])/g, (m0, c) => MODELS[c] ? MODELS[c] + ' (' + c + ')' : c);
 function clientInfo(req) {
   const ip = String(req.headers['x-real-ip'] || (req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim().replace(/^::ffff:/, '');
   const ua = String(req.headers['user-agent'] || '').slice(0, 300);
@@ -90,7 +92,7 @@ function clientInfo(req) {
   let name = '', os = '', browser = '';
   const model = hint('sec-ch-ua-model'), plat = hint('sec-ch-ua-platform'), pv = hint('sec-ch-ua-platform-version');
   let m;
-  if ((m = ua.match(/Android ([\d.]+); ([^)]+?)(?: Build|\))/))) { os = 'Android ' + (pv ? pv.split('.')[0] : m[1].split('.')[0]); name = model || (m[2] !== 'K' ? m[2] : 'Android'); }
+  if ((m = ua.match(/Android ([\d.]+); ([^)]+?)(?: Build|\))/))) { os = 'Android ' + (pv ? pv.split('.')[0] : m[1].split('.')[0]); name = prettyModel(model || (m[2] !== 'K' ? m[2] : 'Android')); }
   else if (/iPhone/.test(ua)) { name = 'iPhone'; os = 'iOS ' + ((ua.match(/OS (\d+)_/) || [])[1] || ''); }
   else if (/iPad/.test(ua)) { name = 'iPad'; os = 'iPadOS'; }
   else if (/Windows/.test(ua)) { name = 'كمبيوتر Windows'; os = 'Windows'; }
@@ -100,7 +102,7 @@ function clientInfo(req) {
   if ((m = ua.match(/(Edg|OPR|Firefox|SamsungBrowser)\/([\d]+)/))) browser = { Edg: 'Edge', OPR: 'Opera', Firefox: 'Firefox', SamsungBrowser: 'Samsung Internet' }[m[1]] + ' ' + m[2];
   else if ((m = ua.match(/Chrome\/(\d+)/))) browser = 'Chrome ' + m[1];
   else if ((m = ua.match(/Version\/(\d+).*Safari/))) browser = 'Safari ' + m[1];
-  return { ip, ua, device: name.trim(), os: os.trim(), browser };
+  return { ip, ua, device: prettyModel(name.trim()), os: os.trim(), browser };
 }
 const devLabel = c => [c.device, c.os].filter(Boolean).join(' · ');
 
@@ -205,6 +207,7 @@ const validUser = v => /^[a-z][a-z0-9_]{4,31}$/.test(v);
 const validPhoto = v => typeof v === 'string' && v.length <= 140000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 
 /* ---------- الإخفاء الجزئي ---------- */
+function fullPhone(p) { p = String(p || '').replace(/\D/g, '').replace(/^964/, '').replace(/^0/, ''); return p.length === 10 ? `+964 ${p.slice(0, 3)} ${p.slice(3, 6)} ${p.slice(6)}` : (p ? '+964 ' + p : ''); }
 function maskPhone(p) { p = String(p).replace(/\D/g, '').replace(/^964/, '').replace(/^0/, ''); return p.length === 10 ? `+964 ${p.slice(0, 3)} ••• ••${p.slice(8)}` : '••••'; }
 function maskIp(ip) { if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) { const a = ip.split('.'); return `${a[0]}.${a[1]}.•••.••`; } const g = String(ip).split(':'); return g.slice(0, 2).join(':') + ':••••:••••'; }
 
@@ -259,8 +262,8 @@ function adminAuth(req) {
   if (!t || !e || e < Date.now()) throw httpErr(401, 'انتهت جلسة اللوحة');
 }
 function audit(action, target, meta) { db.audit.unshift({ id: rid(), by: 'المشرف', action, target, at: now(), meta: meta || null }); if (db.audit.length > 2000) db.audit.length = 2000; save(); }
-const adminUser = u => ({ verified: !!u.verified, vst: u.vf ? u.vf.st : '', push: (u.push || []).length > 0, id: u.id, name: u.name || '(لم يكمل الملف)', username: u.username || '', status: u.status || 'active', createdAt: u.createdAt, lastSeen: u.lastSeen, phone: maskPhone(u.phone), ips: u.ips.map(x => ({ ip: maskIp(x.ip), at: x.at })), devices: u.devices.map(d => ({ label: d.label, name: d.name, os: d.os, browser: d.browser, first: d.first, last: d.last })), cnt: { username: u.cnt.username || 0, phone: u.cnt.phone || 0 }, max: MAX_CHANGES, bio: u.bio || '', hasPhoto: !!u.photo });
-const maskVal = (f, v) => f === 'phone' ? maskPhone(v) : f === 'photo' ? '[صورة]' : v;
+const adminUser = u => ({ verified: !!u.verified, vst: u.vf ? u.vf.st : '', push: (u.push || []).length > 0, id: u.id, name: u.name || '(لم يكمل الملف)', username: u.username || '', status: u.status || 'active', createdAt: u.createdAt, lastSeen: u.lastSeen, phone: fullPhone(u.phone), email: u.email || u.gemail || '', ips: u.ips.map(x => ({ ip: x.ip, at: x.at })), devices: u.devices.map(d => ({ label: prettyModel(d.label), name: prettyModel(d.name), os: d.os, browser: d.browser, first: d.first, last: d.last })), cnt: { username: u.cnt.username || 0, phone: u.cnt.phone || 0 }, max: MAX_CHANGES, bio: u.bio || '', hasPhoto: !!u.photo });
+const maskVal = (f, v) => f === 'phone' ? fullPhone(v) : f === 'photo' ? '[صورة]' : v;
 
 async function handleApi(req, res, url, body) {
   const m = req.method, p = url.pathname, c = clientInfo(req);
