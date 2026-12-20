@@ -25,9 +25,57 @@ db.giftLog = db.giftLog || [];
 const welcomeStars = () => Number.isInteger(db.welcomeStars) ? db.welcomeStars : 100;
 const bal = u => { if (!Number.isInteger(u.stars)) { u.stars = welcomeStars(); save(); } return u.stars; };
 let saveT = null, dirtyAt = 0;
-function flush() { dirtyAt = 0; try { const t = DB_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(db)); fs.renameSync(t, DB_FILE); } catch (e) { console.error('save failed', e.message); } }
+/* ----- PostgreSQL (اختياري: يُفعَّل بوجود DATABASE_URL، وإلا يُستخدم ملف db.json) ----- */
+const PGC = process.env.DATABASE_URL ? new (require('./pg'))(process.env.DATABASE_URL) : null;
+const UH = new Map(), KH = new Map(), mediaQ = []; let msgsSaved = 0, pgBusy = null, pgAgain = false;
+const h5 = x => crypto.createHash('md5').update(x).digest('hex');
+const SKIP_KV = new Set(['users', 'msgs']);
+async function pgInit() {
+  for (const q of ['create table if not exists users(id text primary key, d jsonb not null)', 'create table if not exists msgs(seq bigint primary key, d jsonb not null)', 'create table if not exists kv(k text primary key, d jsonb not null)', 'create table if not exists media(id text primary key, d bytea not null)']) await PGC.query(q);
+  const [u, m, k] = await Promise.all([PGC.query('select d from users'), PGC.query('select d from msgs order by seq'), PGC.query('select k, d from kv')]);
+  if (u.rows.length || m.rows.length || k.rows.length) {
+    db.users = u.rows.map(r => JSON.parse(r.d)); db.msgs = m.rows.map(r => JSON.parse(r.d)); for (const r of k.rows) db[r.k] = JSON.parse(r.d);
+    for (const x of db.users) UH.set(x.id, h5(JSON.stringify(x))); msgsSaved = db.msgs.length; for (const key of Object.keys(db)) if (!SKIP_KV.has(key)) KH.set(key, h5(JSON.stringify(db[key])));
+    console.log('postgres loaded:', db.users.length, 'users,', db.msgs.length, 'msgs');
+  } else {
+    let file = null; try { file = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch (e) { }
+    if (file) { console.log('importing db.json into postgres:', (file.users || []).length, 'users,', (file.msgs || []).length, 'msgs'); migrateMedia(); for (const [dir, pre] of [[MEDIA_DIR, ''], [path.join(DATA_DIR, 'ids'), 'id-']]) { let fl = []; try { fl = fs.readdirSync(dir); } catch (e) { } for (const f of fl) try { qPut(pre + (pre ? f.replace(/\.txt$/, '') : f), fs.readFileSync(path.join(dir, f))); } catch (e) { } }
+      await flushPg(); try { fs.renameSync(DB_FILE, DB_FILE + '.migrated'); } catch (e) { } }
+  }
+}
+async function upsertBatch(table, key, rows) {
+  for (let i = 0; i < rows.length; i += 200) {
+    const part = rows.slice(i, i + 200), ph = part.map((_, j) => '($' + (2 * j + 1) + ',$' + (2 * j + 2) + ')').join(',');
+    await PGC.query('insert into ' + table + '(' + key + ',d) values ' + ph + ' on conflict (' + key + ') do update set d = excluded.d', part.flatMap(r => r));
+  }
+}
+async function flushPg() {
+  if (pgBusy) { pgAgain = true; return pgBusy; }
+  pgBusy = (async () => {
+    do {
+      pgAgain = false; dirtyAt = 0;
+      try {
+        const us = [], uh = [], kv = [], kh = [];
+        for (const u of db.users) { const j = JSON.stringify(u), h = h5(j); if (UH.get(u.id) !== h) { us.push([u.id, j]); uh.push([u.id, h]); } }
+        for (const key of Object.keys(db)) if (!SKIP_KV.has(key)) { const j = JSON.stringify(db[key]), h = h5(j); if (KH.get(key) !== h) { kv.push([key, j]); kh.push([key, h]); } }
+        const ms = db.msgs.slice(msgsSaved), upto = db.msgs.length;
+        if (us.length || kv.length || ms.length) {
+          await PGC.query('begin');
+          try { await upsertBatch('users', 'id', us); await upsertBatch('kv', 'k', kv); for (let i = 0; i < ms.length; i += 200) { const part = ms.slice(i, i + 200); await PGC.query('insert into msgs(seq,d) values ' + part.map((_, j) => '($' + (2 * j + 1) + ',$' + (2 * j + 2) + ')').join(',') + ' on conflict (seq) do nothing', part.flatMap(g => [g.seq, JSON.stringify(g)])); } await PGC.query('commit'); }
+          catch (e) { await PGC.query('rollback').catch(() => { }); throw e; }
+          uh.forEach(([id, h]) => UH.set(id, h)); kh.forEach(([k, h]) => KH.set(k, h)); msgsSaved = upto;
+        }
+        while (mediaQ.length) { const [k, b] = mediaQ[0]; if (b) await PGC.query('insert into media(id,d) values($1,$2) on conflict (id) do update set d = excluded.d', [k, '\\x' + b.toString('hex')]); else await PGC.query('delete from media where id=$1', [k]); mediaQ.shift(); }
+      } catch (e) { console.error('pg save failed', e.message); pgAgain = false; setTimeout(save, 5000); }
+    } while (pgAgain);
+  })().finally(() => { pgBusy = null; });
+  return pgBusy;
+}
+function flush() { if (PGC) return flushPg(); dirtyAt = 0; try { const t = DB_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(db)); fs.renameSync(t, DB_FILE); } catch (e) { console.error('save failed', e.message); } }
 function save() { if (!dirtyAt) dirtyAt = Date.now(); clearTimeout(saveT); saveT = setTimeout(flush, Date.now() - dirtyAt > 2000 ? 0 : 200); }
-process.on('SIGTERM', () => { flush(); process.exit(0); });
+process.on('SIGTERM', async () => { try { await flush(); } catch (e) { } process.exit(0); });
+const qPut = (k, buf) => { if (PGC) { mediaQ.push([k, buf]); save(); } }, qDel = k => { if (PGC) { mediaQ.push([k, null]); save(); } };
+async function pgBlob(k) { if (!PGC) return null; try { const r = await PGC.query('select encode(d,$1) as h from media where id=$2', ['hex', k]); return r.rows[0] ? Buffer.from(r.rows[0].h, 'hex') : null; } catch (e) { return null; } }
 
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const rid = () => crypto.randomBytes(8).toString('hex');
@@ -417,8 +465,8 @@ async function handleApi(req, res, url, body) {
     const ok = v => typeof v === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(v) && v.length <= 800000;
     if (!ok(body.front) || !ok(body.back)) throw httpErr(400, 'صورة الهوية غير صالحة أو كبيرة جداً');
     const dir = path.join(DATA_DIR, 'ids'); fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, u.id + '-f.txt'), body.front); fs.writeFileSync(path.join(dir, u.id + '-b.txt'), body.back);
-    u.vf = { st: 'pending', at: now() }; save(); return send({ ok: true, vst: 'pending' });
+    fs.writeFileSync(path.join(dir, u.id + '-f.txt'), body.front); fs.writeFileSync(path.join(dir, u.id + '-b.txt'), body.back); qPut('id-' + u.id + '-f', Buffer.from(body.front)); qPut('id-' + u.id + '-b', Buffer.from(body.back));
+    u.vf = { st: 'pending', at: now(), img: true }; save(); return send({ ok: true, vst: 'pending' });
   }
   if (p === '/api/me/notifs' && m === 'GET') { const u = authUser(req); return send({ notifs: (u.notifs || []).slice(0, 30) }); }
   if (p === '/api/me/notifs/read' && m === 'POST') { const u = authUser(req); (u.notifs || []).forEach(n => { if (body.all || n.id === body.id) n.seen = true; }); save(); return send({ ok: true }); }
@@ -458,21 +506,21 @@ async function handleApi(req, res, url, body) {
   }
   if (p.startsWith('/api/admin/')) {
     adminAuth(req);
-    if (m === 'GET' && p === '/api/admin/verify') return send({ list: db.users.filter(x => x.vf).map(x => ({ uid: x.id, name: x.name || '', username: x.username || '', phone: x.phone ? '+964 ' + x.phone : '', st: x.vf.st, at: x.vf.at, note: x.vf.note || '', verified: !!x.verified, hasImg: fs.existsSync(path.join(DATA_DIR, 'ids', x.id + '-f.txt')) })).sort((a, b) => (a.st === 'pending' ? 0 : 1) - (b.st === 'pending' ? 0 : 1) || String(b.at).localeCompare(a.at)) });
+    if (m === 'GET' && p === '/api/admin/verify') return send({ list: db.users.filter(x => x.vf).map(x => ({ uid: x.id, name: x.name || '', username: x.username || '', phone: x.phone ? '+964 ' + x.phone : '', st: x.vf.st, at: x.vf.at, note: x.vf.note || '', verified: !!x.verified, hasImg: (x.vf.img !== false && !!x.vf.img) || fs.existsSync(path.join(DATA_DIR, 'ids', x.id + '-f.txt')) })).sort((a, b) => (a.st === 'pending' ? 0 : 1) - (b.st === 'pending' ? 0 : 1) || String(b.at).localeCompare(a.at)) });
     if (m === 'GET' && p === '/api/admin/verify/img') {
       const u = db.users.find(x => x.id === url.searchParams.get('uid')); if (!u) throw httpErr(404, 'غير موجود');
-      const rd = k => { try { return fs.readFileSync(path.join(DATA_DIR, 'ids', u.id + '-' + k + '.txt'), 'utf8'); } catch (e) { return ''; } };
-      audit('عرض صور الهوية', u.username || u.id); return send({ front: rd('f'), back: rd('b') });
+      const rd = async k => { try { return fs.readFileSync(path.join(DATA_DIR, 'ids', u.id + '-' + k + '.txt'), 'utf8'); } catch (e) { const b = await pgBlob('id-' + u.id + '-' + k); return b ? b.toString() : ''; } };
+      audit('عرض صور الهوية', u.username || u.id); return send({ front: await rd('f'), back: await rd('b') });
     }
     if (m === 'POST' && p === '/api/admin/verify/decide') {
       const u = db.users.find(x => x.id === body.uid); if (!u || !u.vf) throw httpErr(404, 'غير موجود');
-      if (body.ok) { u.verified = true; u.vf = { st: 'approved', at: now() }; } else { u.verified = false; u.vf = { st: 'rejected', at: now(), note: String(body.note || '').slice(0, 120) }; }
+      const im = u.vf.img; if (body.ok) { u.verified = true; u.vf = { st: 'approved', at: now(), img: im }; } else { u.verified = false; u.vf = { st: 'rejected', at: now(), note: String(body.note || '').slice(0, 120), img: im }; }
       audit(body.ok ? 'توثيق حساب' : 'رفض/سحب توثيق', u.username || u.id); save();
       pushTo(u, 'همسة', body.ok ? '✅ تم توثيق حسابك' : 'تعذّر توثيق حسابك: ' + (u.vf.note || 'راجع الإعدادات')).catch(() => {}); return send({ ok: true });
     }
     if (m === 'POST' && p === '/api/admin/verify/purge') {
       const u = db.users.find(x => x.id === body.uid); if (!u) throw httpErr(404, 'غير موجود');
-      for (const k of ['f', 'b']) try { fs.unlinkSync(path.join(DATA_DIR, 'ids', u.id + '-' + k + '.txt')); } catch (e) { }
+      for (const k of ['f', 'b']) { try { fs.unlinkSync(path.join(DATA_DIR, 'ids', u.id + '-' + k + '.txt')); } catch (e) { } qDel('id-' + u.id + '-' + k); } if (u.vf) u.vf.img = false; save();
       audit('حذف صور الهوية', u.username || u.id); return send({ ok: true });
     }
     if (m === 'GET' && p === '/api/admin/stats') {
@@ -599,7 +647,7 @@ const MEDIA_DIR = path.join(DATA_DIR, 'media'), MEXT = { jpeg: 'jpg', png: 'png'
 try { fs.mkdirSync(MEDIA_DIR, { recursive: true }); } catch (e) { }
 function putImg(d) {
   const k = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+\/=]+)$/.exec(d || ''); if (!k) return null;
-  const f = crypto.randomBytes(18).toString('hex') + '.' + MEXT[k[1]]; fs.writeFileSync(path.join(MEDIA_DIR, f), Buffer.from(k[2], 'base64')); return 'm:' + f;
+  const f = crypto.randomBytes(18).toString('hex') + '.' + MEXT[k[1]], buf = Buffer.from(k[2], 'base64'); fs.writeFileSync(path.join(MEDIA_DIR, f), buf); qPut(f, buf); return 'm:' + f;
 }
 const IMC = new Map();
 function getImg(ref) {
@@ -608,17 +656,19 @@ function getImg(ref) {
   if (IMC.size > 300) IMC.delete(IMC.keys().next().value); IMC.set(ref, v); return v;
 }
 const imgUrl = ref => ref && ref.startsWith('m:') ? '/m/' + ref.slice(2) : ref;
-function dropImg(ref) { if (ref && ref.startsWith('m:')) { IMC.delete(ref); fs.unlink(path.join(MEDIA_DIR, ref.slice(2)), () => { }); } }
+function dropImg(ref) { if (ref && ref.startsWith('m:')) { IMC.delete(ref); fs.unlink(path.join(MEDIA_DIR, ref.slice(2)), () => { }); qDel(ref.slice(2)); } }
 function mediaGet(res, url) {
   const m = /^\/m\/([0-9a-f]{36}\.(jpg|png|webp))$/.exec(url.pathname); if (!m) { res.writeHead(404); return res.end('Not found'); }
-  fs.readFile(path.join(MEDIA_DIR, m[1]), (e, d) => {
-    if (e) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'content-type': MCT[m[2]], 'content-length': d.length, 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' }); res.end(d);
+  const out = d => { res.writeHead(200, { 'content-type': MCT[m[2]], 'content-length': d.length, 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' }); res.end(d); };
+  fs.readFile(path.join(MEDIA_DIR, m[1]), async (e, d) => {
+    if (!e) return out(d);
+    const b = await pgBlob(m[1]); if (!b) { res.writeHead(404); return res.end('Not found'); }
+    fs.writeFile(path.join(MEDIA_DIR, m[1]), b, () => { }); out(b);
   });
 }
-(function migrateMedia() { let n = 0; for (const u of db.users) if (u.photo && u.photo.startsWith('data:')) { const r = putImg(u.photo); if (r) { u.photo = r; n++; } } for (const g of db.msgs) if (g.img && g.img.startsWith('data:')) { const r = putImg(g.img); if (r) { g.img = r; n++; } } if (n) { console.log('media migrated', n); flush(); } })();
+function migrateMedia() { let n = 0; for (const u of db.users) if (u.photo && u.photo.startsWith('data:')) { const r = putImg(u.photo); if (r) { u.photo = r; n++; } } for (const g of db.msgs) if (g.img && g.img.startsWith('data:')) { const r = putImg(g.img); if (r) { g.img = r; n++; } } if (n) { console.log('media migrated', n); flush(); } }
 
-http.createServer((req, res) => {
+const srv = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'POST' && url.pathname === '/upload') return fileUpload(req, res, url);
   if (req.method === 'GET' && url.pathname.startsWith('/f/')) return fileDownload(res, url);
@@ -648,4 +698,13 @@ http.createServer((req, res) => {
     if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { d = zlib.gzipSync(d); h['content-encoding'] = 'gzip'; }
     res.writeHead(200, h); res.end(d);
   });
-}).listen(PORT, '0.0.0.0', () => console.log('hamsa on', PORT));
+});
+async function start() {
+  if (PGC) {
+    for (let i = 1; ; i++) { try { await pgInit(); break; } catch (e) { console.error('postgres init failed (' + i + '):', e.message); if (i >= 10) process.exit(1); await new Promise(r => setTimeout(r, 3000)); } }
+    for (const u of db.users) if (u.photo && u.photo.startsWith('m:') && !fs.existsSync(path.join(MEDIA_DIR, u.photo.slice(2)))) { const b = await pgBlob(u.photo.slice(2)); if (b) fs.writeFileSync(path.join(MEDIA_DIR, u.photo.slice(2)), b); }
+  }
+  migrateMedia();
+  srv.listen(PORT, '0.0.0.0', () => console.log('hamsa on', PORT, PGC ? '(postgres)' : '(file db)'));
+}
+start();
