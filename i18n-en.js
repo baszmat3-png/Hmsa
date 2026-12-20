@@ -800,6 +800,11 @@ const EN_DICT = {
   "هذا ملف تجريبي، أرسل ملفاً حقيقياً من المرفقات لفتحه": "This is a demo file. Attach a real file to open it.",
   "تم تنزيل الملف، افتحه من إشعار التنزيل أو تطبيق الملفات": "File downloaded. Open it from the download notification or your Files app.",
   "الفتح عبر تطبيق آخر غير مدعوم في هذا المتصفح، استخدم «حفظ في التنزيلات»": "Opening with another app isn't supported in this browser. Use “Save to Downloads”.",
-  "تعذّر فتح الملف": "Couldn't open the file"
+  "تعذّر فتح الملف": "Couldn't open the file",
+  "جارٍ الفتح…": "Opening…",
+  "الملف جاهز، اضغط عليه مرة أخرى لفتحه": "File is ready. Tap it again to open.",
+  "تعذّر تجهيز الملف": "Couldn't prepare the file",
+  "نوع الملف غير مدعوم": "Unsupported file type",
+  "تعذّر الحفظ": "Couldn't save"
 };
 if(typeof module!=='undefined')module.exports=EN_DICT;

@@ -542,8 +542,37 @@ const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': 
   '/gifts.js': ['gifts.js', 'text/javascript; charset=utf-8'], '/nearby.js': ['nearby.js', 'text/javascript; charset=utf-8'], '/thumbs.js': ['thumbs.js', 'text/javascript; charset=utf-8'],
   '/vendor/pdf.min.mjs': ['vendor/pdf.min.mjs', 'text/javascript; charset=utf-8'], '/vendor/pdf.worker.min.mjs': ['vendor/pdf.worker.min.mjs', 'text/javascript; charset=utf-8'], '/vendor/jszip.min.js': ['vendor/jszip.min.js', 'text/javascript; charset=utf-8'], '/i18n.js': ['i18n.js', 'text/javascript; charset=utf-8'], '/i18n-en.js': ['i18n-en.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
 const PERMS = 'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)';
+/* ---- ملفات مؤقتة للفتح عبر تطبيقات الهاتف (PDF/Word/Excel): رابط عشوائي غير قابل للتخمين، يُحذف بعد 24 ساعة ---- */
+const UP_DIR = path.join(DATA_DIR, 'files'), UP_MAX = 25 * 1048576, UP_TTL = 24 * 3600e3;
+const MIMES = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8', zip: 'application/zip', rar: 'application/vnd.rar', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', mp4: 'video/mp4' };
+try { fs.mkdirSync(UP_DIR, { recursive: true }); } catch (e) { }
+setInterval(() => { try { for (const n of fs.readdirSync(UP_DIR)) { const f = path.join(UP_DIR, n); if (Date.now() - fs.statSync(f).mtimeMs > UP_TTL) fs.unlinkSync(f); } } catch (e) { } }, 3600e3).unref();
+function fileUpload(req, res, url) {
+  let u; try { u = authUser(req); } catch (e) { return json(res, 401, { error: 'غير مصرح' }); }
+  if (!limit('up:' + u.id, 60, 3600e3)) return json(res, 429, { error: 'محاولات كثيرة، حاول لاحقاً' });
+  const chunks = []; let n = 0, big = false;
+  req.on('data', d => { n += d.length; if (n > UP_MAX) { big = true; req.destroy(); } else chunks.push(d); });
+  req.on('end', () => {
+    if (big) return; const name = String(url.searchParams.get('name') || 'file').replace(/[\\/\u0000-\u001f"<>|?*:]/g, '_').slice(0, 120) || 'file';
+    const ext = (name.split('.').pop() || '').toLowerCase(), type = MIMES[ext]; if (!type) return json(res, 400, { error: 'نوع الملف غير مدعوم' });
+    const id = crypto.randomBytes(18).toString('hex'); fs.writeFile(path.join(UP_DIR, id + '.' + ext), Buffer.concat(chunks), e => { if (e) return json(res, 500, { error: 'تعذّر الحفظ' }); json(res, 200, { url: '/f/' + id + '.' + ext + '/' + encodeURIComponent(name), type }); });
+  });
+}
+function fileDownload(res, url) {
+  const m = /^\/f\/([0-9a-f]{36}\.[a-z0-9]{2,5})\/(.+)$/.exec(url.pathname); if (!m) { res.writeHead(404); return res.end('Not found'); }
+  const ext = m[1].split('.')[1], f = path.join(UP_DIR, m[1]);
+  fs.readFile(f, (e, d) => {
+    if (e || !MIMES[ext]) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+    let nm = 'file.' + ext; try { nm = decodeURIComponent(m[2]); } catch (x) { }
+    res.writeHead(200, { 'content-type': MIMES[ext], 'content-length': d.length, 'content-disposition': "inline; filename*=UTF-8''" + encodeURIComponent(nm), 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', 'content-security-policy': "sandbox; default-src 'none'" });
+    res.end(d);
+  });
+}
+
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (req.method === 'POST' && url.pathname === '/upload') return fileUpload(req, res, url);
+  if (req.method === 'GET' && url.pathname.startsWith('/f/')) return fileDownload(res, url);
   if (url.pathname.startsWith('/api/')) {
     let raw = '', big = false;
     req.on('data', d => { raw += d; if (raw.length > (url.pathname === '/api/me/verify' ? 1800000 : 300000)) { big = true; req.destroy(); } });

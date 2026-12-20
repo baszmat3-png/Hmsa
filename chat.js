@@ -23,9 +23,25 @@ function xOpenMsg(id, i) {
 let XF = null;
 /* الضغط على الملف يفتحه مباشرة بلا قائمة */
 function xOpenWith(m) { XF = m; xFileOpen(true); }
-function xFileOpen(direct) {
+const xAndroid = () => /Android/i.test(navigator.userAgent);
+async function xUpload(m) {
+  if (m.su) return m;
+  const blob = m.ff || await (await fetch(m.fu)).blob();
+  const r = await fetch('/upload?name=' + encodeURIComponent(m.fl), { method: 'POST', headers: { authorization: 'Bearer ' + S.tk, 'content-type': 'application/octet-stream' }, body: blob });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw { m: j.error || 'تعذّر تجهيز الملف' };
+  m.su = location.origin + j.url; m.sty = (j.type || 'application/octet-stream').split(';')[0]; return m;
+}
+/* intent:// يفتح قائمة تطبيقات الهاتف المناسبة للملف (قارئ PDF، Word، Excel…) أو التطبيق الوحيد مباشرة */
+const xIntent = m => { const u = new URL(m.su); return 'intent://' + u.host + u.pathname + '#Intent;scheme=' + u.protocol.slice(0, -1) + ';action=android.intent.action.VIEW;type=' + m.sty + ';S.browser_fallback_url=' + encodeURIComponent(m.su) + ';end'; };
+async function xFileOpen(direct) {
   const m = XF; if (!m) return; const ext = (m.fl.split('.').pop() || '').toLowerCase(), viewable = /^(application\/pdf|text\/|audio\/|image\/)/.test(m.ft || '') || ext == 'pdf';
   if (!direct) closeSh();
+  if (xAndroid() && S.tk) {
+    if (m.su) { location.href = xIntent(m); return; }
+    const t0 = Date.now(); toast('جارٍ الفتح…');
+    try { await xUpload(m); if (Date.now() - t0 > 4000) return toast('الملف جاهز، اضغط عليه مرة أخرى لفتحه'); location.href = xIntent(m); return; }
+    catch (e) { toast((e && e.m) || 'تعذّر الفتح'); }
+  }
   if (viewable) { const w = window.open(m.fu, '_blank'); if (w) return; }
   xDl(m.fu, m.fl); toast('تم تنزيل الملف، افتحه من إشعار التنزيل أو تطبيق الملفات');
 }
