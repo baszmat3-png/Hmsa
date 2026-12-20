@@ -11,6 +11,7 @@ const xRd = (on, t, f) => `<div class="row" onclick="${f}" role="radio"><span cl
 
 /* ===== المظهر: لون النمط، الزوايا، الوضع الليلي الآلي، القائمة، الحركة ===== */
 function xEff() {
+  if (window.TP && TP[S.tp]) return TP[S.tp].base;
   if (S.nightAuto) {
     const n = new Date(), m = n.getHours() * 60 + n.getMinutes(), f = xMin(S.nf || '20:00'), t = xMin(S.nt || '06:00');
     return (f > t ? (m >= f || m < t) : (m >= f && m < t)) ? 'dark' : 'light';
@@ -24,6 +25,7 @@ function xApply(d) {
     if (d == 'dark') { r.setProperty('--p', xMix(a, '#ffffff', .35)); r.setProperty('--out', xMix(a, '#000000', .15)); r.setProperty('--pt', xMix(a, '#0e0f18', .78)); }
     else { r.setProperty('--p', a); r.setProperty('--out', a); r.setProperty('--pt', xMix(a, '#ffffff', .9)); }
   } else ['--p', '--out', '--pt'].forEach(k => r.removeProperty(k));
+  if (typeof tpApply == 'function') tpApply();
   r.setProperty('--rad', (S.rad == null ? 20 : S.rad) + 'px');
   document.documentElement.classList.toggle('noanim', !!S.noAnim);
   document.documentElement.dataset.list = S.lst || 2;
@@ -47,6 +49,7 @@ function xLook() {
 <div class="chatbg" style="min-height:0;margin-top:8px"><div class="m in">صباح الخير! ما الوقت الآن؟<time>2:06 م</time></div><div class="m out">الوقت صباح هنا في دبي 😎<time>2:21 م</time></div></div></div>
 <div class="grp"><h3>زوايا الرسالة</h3><div class="slid"><input type="range" min="0" max="22" value="${S.rad == null ? 20 : S.rad}" oninput="S.rad=+this.value;$('#rv').textContent=S.rad;xApply();save()"><b id="rv">${S.rad == null ? 20 : S.rad}</b></div></div>
 <div class="grp"><h3>لون النمط</h3><div class="swt">${accs.map(c => `<button type="button" data-c="${c}" style="background:${c}" class="${(S.acc || '#6c4df6') == c ? 'on' : ''}" onclick="xAcc('${c}')" aria-label="لون"></button>`).join('')}</div></div>
+<div class="grp"><h3>ثيمات جاهزة</h3><div id="tpl">${typeof tpHTML == 'function' ? tpHTML() : ''}</div><p class="note">اضغط على الثيم لتفعيله، واضغط عليه مرة أخرى للإلغاء.</p></div>
 <div class="grp"><h3>السمة</h3><div class="seg" id="thm">${[['auto', 'تلقائي'], ['light', 'نهاري'], ['dark', 'ليلي']].map(t => `<button data-k="${t[0]}" class="${S.theme == t[0] ? 'on' : ''}" onclick="xThemeSet('${t[0]}')">${t[1]}</button>`).join('')}</div>
 ${xSw('nightAuto', 'الوضع الليلي الآلي', 'يتحول إلى الوضع الليلي في الأوقات المحددة ويعود نهارياً بعدها')}
 <div class="row"><span class="x">من</span><input type="time" class="tm" value="${S.nf || '20:00'}" onchange="S.nf=this.value;save();theme()"><span class="x" style="text-align:end">إلى</span><input type="time" class="tm" value="${S.nt || '06:00'}" onchange="S.nt=this.value;save();theme()"></div></div>
@@ -421,7 +424,7 @@ function xChJoin(id) { S.cj = S.cj || {}; S.cj[id] = 1; save(); toast('انضم�
 function xChMute(id) { S.cmu = S.cmu || {}; S.cmu[id] = !S.cmu[id]; save(); toast(S.cmu[id] ? 'تم كتم القناة' : 'تم إلغاء الكتم'); route(); }
 
 /* ===== الإعدادات مرتبطة بالحساب (لا بالجهاز) ===== */
-const XK = ['acc', 'rad', 'lst', 'swp', 'nightAuto', 'nf', 'nt', 'fs', 'theme', 'noAnim', 'entSend', 'fold', 'hid', 'cst', 'ad', 'lockAfter', 'pc', 'cj', 'cmu', 'mych', 'chs', 'autoplay'];
+const XK = ['acc', 'tp', 'rad', 'lst', 'swp', 'nightAuto', 'nf', 'nt', 'fs', 'theme', 'noAnim', 'entSend', 'fold', 'hid', 'cst', 'ad', 'lockAfter', 'pc', 'cj', 'cmu', 'mych', 'chs', 'autoplay'];
 const xSnap = () => { const o = {}; XK.forEach(k => { if (S[k] !== undefined) o[k] = S[k]; }); return o; };
 let xLast = '', xBoot = !!S.tk;
 const _applyMe = applyMe;

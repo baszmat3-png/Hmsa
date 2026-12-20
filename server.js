@@ -370,7 +370,7 @@ async function handleApi(req, res, url, body) {
   if (p === '/api/users/lookup' && m === 'GET') {
     authUser(req); const t = db.users.find(x => x.profileDone && x.status !== 'banned' && x.username === String(url.searchParams.get('username') || '').toLowerCase());
     if (!t) throw httpErr(404, 'لم يتم العثور على المستخدم');
-    const pr = t.prefs || {}; return send({ vf: t.verified ? 1 : 0, name: t.name, username: t.username, bio: (pr.bio || 'all') == 'all' ? t.bio || '' : '', photo: (pr.pp || 'all') == 'all' ? getImg(t.photo) : '' });
+    const pr = t.prefs || {}; return send({ id: t.bot ? t.id : undefined, vf: t.verified ? 1 : 0, name: t.name, username: t.username, bio: (pr.bio || 'all') == 'all' ? t.bio || '' : '', photo: (pr.pp || 'all') == 'all' ? getImg(t.photo) : '' });
   }
   if (p === '/api/me/prefs' && m === 'PATCH') { const u = authUser(req); u.prefs = sanitizePrefs(body, u.prefs || {}); save(); return send({ user: pubUser(u) }); }
   if (p === '/api/me/2fa' && m === 'POST') {
@@ -443,6 +443,7 @@ async function handleApi(req, res, url, body) {
   if (p === '/api/map' && m === 'GET') return send({ token: process.env.MAPBOX_TOKEN || '' });
   if (p === '/api/msgs' && m === 'POST') {
     const u = authUser(req); if (!limit('ms:' + u.id, 60, 60e3)) throw httpErr(429, 'رسائل كثيرة، تمهّل قليلاً');
+    if (BOT.enabled) BOT.user();
     const to = db.users.find(x => x.id === String(body.to)), x = String(body.x || '').slice(0, 2000), img = body.img ? String(body.img) : '';
     if (!to || to.id === u.id || to.status === 'banned') throw httpErr(404, 'المستخدم غير موجود');
     if (img && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(img) || img.length > 250000)) throw httpErr(400, 'الصورة غير صالحة أو كبيرة جداً');
@@ -451,11 +452,13 @@ async function handleApi(req, res, url, body) {
     const blocked = ((to.prefs || {}).blocked || []).includes('u_' + u.id);
     if (!blocked) { if (img) msg.img = putImg(img); db.msgs.push(msg); liveSend(to.id, 'm'); pushTo(to, u.name || 'همسة', x.trim() ? x.slice(0, 120) : '📷 صورة').catch(() => {}); }
     liveSend(u.id, 'm');
-    save(); return send({ msg: { id: msg.id, seq: msg.seq, at: msg.at } });
+    save(); if (!blocked) BOT.onMessage(u, to, msg, req);
+    return send({ msg: { id: msg.id, seq: msg.seq, at: msg.at } });
   }
   if (p === '/api/typing' && m === 'POST') { const u = authUser(req); if (limit('ty:' + u.id, 20, 10e3) && db.users.some(x => x.id === body.to)) liveSend(String(body.to), 't', u.id); return send({ ok: true }); }
   if (p === '/api/msgs' && m === 'GET') {
     const u = authUser(req), since = parseInt(url.searchParams.get('since')) || 0;
+    if (BOT.enabled) BOT.welcome(u);
     const L = []; for (let i = db.msgs.length - 1; i >= 0 && db.msgs[i].seq > since; i--) { const g = db.msgs[i]; if (g.from === u.id || g.to === u.id) L.unshift(g); }
     const out = L.slice(0, 200).map(g => g.img ? { ...g, img: imgUrl(g.img) } : g), peers = {};
     for (const g of out) { const id = g.from === u.id ? g.to : g.from; if (!peers[id]) { const x = db.users.find(y => y.id === id); if (x) peers[id] = { vf: x.verified ? 1 : 0, name: x.name, username: x.username, hp: x.photo && canSeePhoto(x, u) ? 1 : 0 }; } }
@@ -518,7 +521,7 @@ async function handleApi(req, res, url, body) {
     if (m === 'POST' && p === '/api/admin/verify/decide') {
       const u = db.users.find(x => x.id === body.uid); if (!u || !u.vf) throw httpErr(404, 'غير موجود');
       const im = u.vf.img; if (body.ok) { u.verified = true; u.vf = { st: 'approved', at: now(), img: im }; } else { u.verified = false; u.vf = { st: 'rejected', at: now(), note: String(body.note || '').slice(0, 120), img: im }; }
-      audit(body.ok ? 'توثيق حساب' : 'رفض/سحب توثيق', u.username || u.id); save();
+      audit(body.ok ? 'توثيق حساب' : 'رفض/سحب توثيق', u.username || u.id); save(); liveSend(u.id, 'me');
       pushTo(u, 'همسة', body.ok ? '✅ تم توثيق حسابك' : 'تعذّر توثيق حسابك: ' + (u.vf.note || 'راجع الإعدادات')).catch(() => {}); return send({ ok: true });
     }
     if (m === 'POST' && p === '/api/admin/verify/purge') {
@@ -538,7 +541,7 @@ async function handleApi(req, res, url, body) {
     if (m === 'POST' && p === '/api/admin/users/verify') {
       const u = db.users.find(x => x.id === body.id); if (!u) throw httpErr(404, 'غير موجود');
       u.verified = !!body.on; if (u.verified) u.vf = { st: 'approved', at: now() }; else if (u.vf) u.vf = { st: 'rejected', at: now(), note: 'سُحب التوثيق' };
-      audit(u.verified ? 'توثيق حساب (مباشر)' : 'سحب توثيق', u.username || u.id); save(); return send({ ok: true });
+      audit(u.verified ? 'توثيق حساب (مباشر)' : 'سحب توثيق', u.username || u.id); save(); liveSend(u.id, 'me'); return send({ ok: true });
     }
     if (m === 'POST' && p === '/api/admin/broadcast') {
       const title = String(body.title || '').trim().slice(0, 60) || 'همسة', text = String(body.body || '').trim().slice(0, 200);
@@ -622,7 +625,7 @@ async function handleApi(req, res, url, body) {
 
 /* ---------- HTTP ---------- */
 function json(res, s, o) { const b = JSON.stringify(o); res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(b); }
-const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/chat.js': ['chat.js', 'text/javascript; charset=utf-8'], '/msgs.js': ['msgs.js', 'text/javascript; charset=utf-8'], '/verify.js': ['verify.js', 'text/javascript; charset=utf-8'], '/maps.js': ['maps.js', 'text/javascript; charset=utf-8'],
+const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'], '/themes.js': ['themes.js', 'text/javascript; charset=utf-8'], '/security.js': ['security.js', 'text/javascript; charset=utf-8'], '/contacts.js': ['contacts.js', 'text/javascript; charset=utf-8'], '/chat.js': ['chat.js', 'text/javascript; charset=utf-8'], '/msgs.js': ['msgs.js', 'text/javascript; charset=utf-8'], '/verify.js': ['verify.js', 'text/javascript; charset=utf-8'], '/maps.js': ['maps.js', 'text/javascript; charset=utf-8'],
   '/gifts.js': ['gifts.js', 'text/javascript; charset=utf-8'], '/nearby.js': ['nearby.js', 'text/javascript; charset=utf-8'], '/thumbs.js': ['thumbs.js', 'text/javascript; charset=utf-8'],
   '/vendor/pdf.min.mjs': ['vendor/pdf.min.mjs', 'text/javascript; charset=utf-8'], '/vendor/pdf.worker.min.mjs': ['vendor/pdf.worker.min.mjs', 'text/javascript; charset=utf-8'], '/vendor/jszip.min.js': ['vendor/jszip.min.js', 'text/javascript; charset=utf-8'], '/i18n.js': ['i18n.js', 'text/javascript; charset=utf-8'], '/i18n-en.js': ['i18n-en.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/admin': ['admin/index.html', 'text/html; charset=utf-8'], '/admin/': ['admin/index.html', 'text/html; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'], '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'], '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'], '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'], '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'], '/.well-known/assetlinks.json': ['.well-known/assetlinks.json', 'application/json; charset=utf-8'] };
 const PERMS = 'microphone=(self), camera=(self), geolocation=(self), notifications=(self), clipboard-write=(self), fullscreen=(self), autoplay=(self)';
@@ -715,8 +718,10 @@ function mediaGet(res, url) {
 }
 function migrateMedia() { let n = 0; for (const u of db.users) if (u.photo && u.photo.startsWith('data:')) { const r = putImg(u.photo); if (r) { u.photo = r; n++; } } for (const g of db.msgs) if (g.img && g.img.startsWith('data:')) { const r = putImg(g.img); if (r) { g.img = r; n++; } } if (n) { console.log('media migrated', n); flush(); } }
 
+const BOT = require('./bots')({ db, save, rid, now, liveSend, putImg, getImg, limit, DATA_DIR, qPut, qDel, pgBlob }); /* بوتات همسة: تحميل المقاطع، شرح الصور، المحاضرات */
 const srv = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if ((req.method === 'GET' || req.method === 'HEAD') && (url.pathname.startsWith('/v/') || url.pathname.startsWith('/l/'))) return BOT.serve(req, res, url);
   if (req.method === 'GET' && url.pathname === '/api/stream') return liveStream(req, res);
   if (req.method === 'POST' && url.pathname === '/upload') return fileUpload(req, res, url);
   if (req.method === 'GET' && url.pathname.startsWith('/f/')) return fileDownload(res, url);
@@ -753,6 +758,7 @@ async function start() {
     for (const u of db.users) if (u.photo && u.photo.startsWith('m:') && !fs.existsSync(path.join(MEDIA_DIR, u.photo.slice(2)))) { const b = await pgBlob(u.photo.slice(2)); if (b) fs.writeFileSync(path.join(MEDIA_DIR, u.photo.slice(2)), b); }
   }
   migrateMedia();
+  if (BOT.enabled) BOT.user();
   srv.listen(PORT, '0.0.0.0', () => console.log('hamsa on', PORT, PGC ? '(postgres)' : '(file db)'));
 }
 start();
