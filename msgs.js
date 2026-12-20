@@ -1,5 +1,6 @@
 /* همسة: مراسلة حقيقية بين المستخدمين (نص + صور). المعرّف 'u_<userId>' */
 const RM = { seq: 0, uid: null, busy: 0, init: false };
+const rmLL = x => { const k = /^📍.*?(-?\d+\.\d+), (-?\d+\.\d+)$/.exec(x || ''); return k ? [+k[1], +k[2]] : null; };
 const rmReal = id => typeof id == 'string' && id.startsWith('u_');
 const rmHM = at => new Date(at).toTimeString().slice(0, 5);
 function rmChat(cid, peer, p) {
@@ -30,7 +31,7 @@ async function rmPoll() {
         c.ls = g.seq;
         const pend = out && ms.find(x => x.pend && !x.sid && (x.x || '') == (g.x || '') && !!x.im == !!g.img);
         if (pend) { pend.sid = g.id; delete pend.pend; continue; }
-        const m = { [out ? 'out' : 'in']: 1, x: g.x, im: g.img, t: rmHM(g.at), sid: g.id, ck: out ? 1 : 0 };
+        const m = { [out ? 'out' : 'in']: 1, x: g.x, im: g.img, t: rmHM(g.at), sid: g.id, ck: out ? 1 : 0 }; const ll = rmLL(g.x); if (ll) m.ll = ll;
         ms.push(m); rmLast(c, m); changed = true;
         if (R == 'chat/' + cid && !document.hidden) { rmDraw(cid, m); rmRead(c); }
         else if (!out) {
@@ -46,7 +47,7 @@ async function rmPoll() {
   RM.busy = 0;
 }
 async function rmPost(id, o) {
-  const c = rmChat(id), m = { out: 1, x: o.x || '', im: o.img, t: now(), ck: 1, pend: 1 };
+  const c = rmChat(id), m = { out: 1, x: o.x || '', im: o.img, t: now(), ck: 1, pend: 1 }; const ll = rmLL(o.x); if (ll) m.ll = ll;
   M[id].push(m); rmLast(c, m); rmDraw(id, m);
   try { const j = await api('/msgs', { b: { to: id.slice(2), x: o.x || '', img: o.img } }); m.sid = j.msg.id; delete m.pend; c.ls = Math.max(c.ls || 0, j.msg.seq); rmRead(c); }
   catch (e) { M[id].splice(M[id].indexOf(m), 1); toast(e.m || e.message || 'تعذّر الإرسال'); if (R == 'chat/' + id) { const k = $('#inp'), v = k && k.value; route(); const n = $('#inp'); if (n && v) n.value = v; } }

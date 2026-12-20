@@ -298,3 +298,9 @@ html[dir=ltr] .bk svg{transform:scaleX(-1)}
 html[dir=ltr] .m.in{align-self:flex-start;border-end-end-radius:var(--rad,20px);border-end-start-radius:6px}
 html[dir=ltr] .m.out{align-self:flex-end;border-end-start-radius:var(--rad,20px);border-end-end-radius:6px}
 html[dir=ltr] .rx{align-self:flex-start}html[dir=ltr] .rx.o{align-self:flex-end}
+#mp{position:absolute;inset:0;z-index:300;background:var(--bg,#fff);display:flex;flex-direction:column}
+#mp .mph{display:flex;align-items:center;gap:12px;padding:10px 14px;font-size:18px}
+#mpm{flex:1;min-height:0}
+#mp .mpc{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);font-size:34px;pointer-events:none;margin-top:28px}
+#mp .mpb{display:flex;gap:10px;padding:12px 14px}
+#mp .mpb .btn{flex:1}
